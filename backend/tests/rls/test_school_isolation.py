@@ -6,7 +6,9 @@ Run against a SEPARATE Supabase test project (never production):
     RLS_TEST_DATABASE_URL=postgresql+asyncpg://postgres.<ref>:<pw>@<host>:5432/postgres \
         backend/.venv/bin/pytest backend/tests/rls -v
 
-The test project must have the baseline schema + `alembic upgrade head` applied.
+The test project must have the baseline schema + `alembic upgrade head` applied,
+or set RLS_APPLY_MIGRATIONS=1 to apply the multi-tenancy migrations inside each
+test's (rolled-back) transaction — useful to verify them before upgrading.
 Every test runs in one transaction that is rolled back, so nothing persists.
 
 Identities are switched with app.database.apply_rls_identity — the same
@@ -44,6 +46,14 @@ async def conn():
     engine = create_async_engine(RLS_URL, poolclass=NullPool)
     async with engine.connect() as c:
         trans = await c.begin()
+        if os.environ.get("RLS_APPLY_MIGRATIONS") == "1":
+            # Verify not-yet-applied migrations: run them inside this test's
+            # transaction (rolled back below, so nothing persists).
+            from alembic_helpers import split_sql_statements, sql_file
+            await c.execute(text("SET LOCAL lock_timeout = '5s'"))
+            for name in ("migration_multi_tenancy.sql", "migration_multi_tenancy_rls.sql"):
+                for stmt in split_sql_statements(sql_file(name)):
+                    await c.exec_driver_sql(stmt)
         has_schools = (await c.execute(text("SELECT to_regclass('public.schools')"))).scalar()
         if not has_schools:
             await trans.rollback()
@@ -278,7 +288,9 @@ async def test_dashboard_queries_run_and_are_rls_bounded(conn, world):
     assert {str(s["user_id"]) for s in students} == {world["student_a1"], world["student_a2"]}
 
     n, topics = await repo.weak_topics(conn, world["school_a"], batch_id=world["batch_a"])
-    assert n == 1 and topics[0]["name"] == "Fractions" and float(topics[0]["accuracy"]) == 25.0
+    # Both submitted school-A attempts count; only one carries topic data.
+    assert n == 2 and len(topics) == 1
+    assert topics[0]["name"] == "Fractions" and float(topics[0]["accuracy"]) == 25.0
 
     # Even if the app layer were tricked into querying school B, RLS returns nothing.
     assert await repo.list_batches(conn, world["school_b"]) == []
