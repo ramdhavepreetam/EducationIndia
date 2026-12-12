@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import date, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -12,6 +13,7 @@ from app.shared.exceptions import NotFound, Unauthorized
 
 from .csv_import import ParsedRow, parse_students_csv
 from .dependencies import SchoolContext
+from .reports import build_weekly_summary, week_bounds
 from .repository import school_repository
 from .student_auth import (
     LOCKOUT_MINUTES,
@@ -206,6 +208,67 @@ class SchoolService:
         if student["failed_logins"]:
             await school_repository.reset_login_state(db, student["user_id"])
         return session
+
+    # ── Teacher dashboard (db = RLS-enforced tenant session) ─────────────────
+
+    WEAK_TOPIC_DAYS = 30
+    WEAK_TOPIC_MAX_ATTEMPTS_STUDENT = 10
+
+    async def _batch_or_404(self, db: AsyncSession, ctx: SchoolContext, batch_id: int) -> dict:
+        batch = await school_repository.get_batch(db, ctx.school_id, batch_id)
+        if batch is None:
+            raise NotFound("Batch not found")
+        return batch
+
+    async def list_batches(self, db: AsyncSession, ctx: SchoolContext) -> list[dict]:
+        return await school_repository.list_batches(db, ctx.school_id)
+
+    async def list_batch_students(self, db: AsyncSession, ctx: SchoolContext, batch_id: int) -> list[dict]:
+        await self._batch_or_404(db, ctx, batch_id)
+        rows = await school_repository.list_batch_students(db, ctx.school_id, batch_id)
+        for r in rows:
+            r["avg_percentage"] = None if r["avg_percentage"] is None else round(float(r["avg_percentage"]), 1)
+        return rows
+
+    @staticmethod
+    def _topics(rows: list[dict]) -> list[dict]:
+        return [{**r, "accuracy": float(r["accuracy"] or 0)} for r in rows]
+
+    async def batch_weak_topics(self, db: AsyncSession, ctx: SchoolContext, batch_id: int) -> dict:
+        batch = await self._batch_or_404(db, ctx, batch_id)
+        _, _, _, start, _ = week_bounds(None)
+        since = start - timedelta(days=self.WEAK_TOPIC_DAYS)
+        n, topics = await school_repository.weak_topics(db, ctx.school_id, batch_id=batch_id, since=since)
+        return {"batch_id": batch["id"], "batch_name": batch["name"],
+                "attempts_considered": n, "topics": self._topics(topics)}
+
+    async def student_weak_topics(self, db: AsyncSession, ctx: SchoolContext, user_id: UUID) -> dict:
+        student = await school_repository.get_school_student(db, ctx.school_id, user_id)
+        if student is None:
+            raise NotFound("Student not found")
+        n, topics = await school_repository.weak_topics(
+            db, ctx.school_id, student_id=user_id, max_attempts=self.WEAK_TOPIC_MAX_ATTEMPTS_STUDENT,
+        )
+        return {"user_id": user_id, "full_name": student["full_name"], "roll_number": student["roll_number"],
+                "attempts_considered": n, "topics": self._topics(topics)}
+
+    async def weekly_summary(
+        self, db: AsyncSession, ctx: SchoolContext, batch_id: int, week_start: date | None,
+    ) -> dict:
+        batch = await self._batch_or_404(db, ctx, batch_id)
+        school = await school_repository.get_school_summary(db, ctx.school_id)
+        monday, sunday, prev_start, start, end = week_bounds(week_start)
+        stats = await school_repository.weekly_student_stats(db, ctx.school_id, batch_id, prev_start, start, end)
+        _, topics = await school_repository.weak_topics(
+            db, ctx.school_id, batch_id=batch_id, since=start, until=end, limit=5,
+        )
+        return {
+            "school_name": school["name"] if school else "",
+            "batch_id": batch["id"], "batch_name": batch["name"], "std_class": batch["std_class"],
+            "week_start": monday, "week_end": sunday,
+            "weak_topics": self._topics(topics),
+            **build_weekly_summary(stats),
+        }
 
 
 school_service = SchoolService()

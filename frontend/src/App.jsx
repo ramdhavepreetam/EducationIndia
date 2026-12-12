@@ -24,7 +24,8 @@ export function getRoleHome(profile) {
     if (!profile?.is_onboarded) return '/onboarding'
     if (['exam_admin', 'super_admin'].includes(profile?.role)) return '/admin'
     if (profile?.role === 'parent') return '/parent'
-    if (profile?.role === 'teacher') return '/teacher'
+    // ADR-015: school staff (role 'teacher') use the school dashboard on their portal.
+    if (profile?.role === 'teacher') return useTenantStore.getState().slug ? '/school' : '/teacher'
     return '/dashboard'
 }
 
@@ -120,6 +121,19 @@ const SchoolLoginPage = lazyNamed(
 const ImportStudentsPage = lazyNamed(
     () => import('@/modules/school/pages/ImportStudentsPage'),
     'ImportStudentsPage'
+)
+
+const SchoolHomePage = lazyNamed(
+    () => import('@/modules/school/pages/SchoolHomePage'),
+    'SchoolHomePage'
+)
+const BatchPage = lazyNamed(
+    () => import('@/modules/school/pages/BatchPage'),
+    'BatchPage'
+)
+const WeeklySummaryPage = lazyNamed(
+    () => import('@/modules/school/pages/WeeklySummaryPage'),
+    'WeeklySummaryPage'
 )
 
 const UpgradePage = lazyNamed(
@@ -227,6 +241,9 @@ export default function App() {
                         <Route path="/teacher/students/:studentId" element={<ErrorBoundary>{routeChunk(<TeacherRoute><StudentResultsPage /></TeacherRoute>)}</ErrorBoundary>} />
 
                         {/* School portal (ADR-015) — staff pages, only on a school subdomain */}
+                        <Route path="/school" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><SchoolHomePage /></SchoolStaffRoute>)}</ErrorBoundary>} />
+                        <Route path="/school/batches/:batchId" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><BatchPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
+                        <Route path="/school/batches/:batchId/weekly" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><WeeklySummaryPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
                         <Route path="/school/students/import" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute adminOnly><ImportStudentsPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
                     </Route>
                 </Route>

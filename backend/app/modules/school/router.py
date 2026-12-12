@@ -6,9 +6,10 @@ router        → /api/school    (school-scoped: tenant must match caller's scho
 """
 from __future__ import annotations
 
+from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -19,11 +20,18 @@ from app.shared.exceptions import BadRequest
 from .csv_import import MAX_BYTES
 from .dependencies import (
     SchoolContext,
+    get_tenant_db,
     normalize_slug,
     require_school_admin,
     require_school_context,
+    require_school_staff,
 )
 from .schemas import (
+    BatchSchema,
+    BatchStudentRow,
+    BatchWeakTopicsResponse,
+    StudentWeakTopicsResponse,
+    WeeklySummaryResponse,
     ImportPreviewResponse,
     ImportResultResponse,
     ResetPinResponse,
@@ -104,3 +112,50 @@ async def get_my_school(
     db: AsyncSession = Depends(get_db),
 ):
     return await school_service.get_me(db, ctx)
+
+
+# ── Teacher dashboard — reads run on the RLS-enforced tenant session ─────────
+
+@router.get("/batches", response_model=list[BatchSchema])
+async def list_batches(
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await school_service.list_batches(db, ctx)
+
+
+@router.get("/batches/{batch_id}/students", response_model=list[BatchStudentRow])
+async def list_batch_students(
+    batch_id: int,
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await school_service.list_batch_students(db, ctx, batch_id)
+
+
+@router.get("/batches/{batch_id}/weak-topics", response_model=BatchWeakTopicsResponse)
+async def batch_weak_topics(
+    batch_id: int,
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await school_service.batch_weak_topics(db, ctx, batch_id)
+
+
+@router.get("/students/{user_id}/weak-topics", response_model=StudentWeakTopicsResponse)
+async def student_weak_topics(
+    user_id: UUID,
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await school_service.student_weak_topics(db, ctx, user_id)
+
+
+@router.get("/batches/{batch_id}/weekly-summary", response_model=WeeklySummaryResponse)
+async def weekly_summary(
+    batch_id: int,
+    week_start: date | None = Query(None, description="Any date in the week (Mon–Sun, IST); default this week"),
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await school_service.weekly_summary(db, ctx, batch_id, week_start)

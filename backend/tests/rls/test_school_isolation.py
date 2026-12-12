@@ -145,6 +145,7 @@ async def world(conn):
             {"u": uid, "s": sid, "r": roll, "bt": batch_a if sid == a else None},
         )
 
+    w["batch_a"] = batch_a
     w["parent"] = await _user(conn, role="parent")
     w["child"] = str((await conn.execute(
         text("INSERT INTO child_profiles (parent_id, name, std_class) VALUES (:p, 'Kid', 5) RETURNING id"),
@@ -255,3 +256,30 @@ async def test_school_student_cannot_write_school_tables(conn, world):
     with pytest.raises(Exception):
         await conn.execute(text("UPDATE school_students SET roll_number = 'x' WHERE user_id = :u"),
                            {"u": world["student_a1"]})
+
+
+# ── School repository queries under RLS (real SQL, real policies) ────────────
+
+async def test_dashboard_queries_run_and_are_rls_bounded(conn, world):
+    from app.modules.school.repository import school_repository as repo
+
+    await conn.execute(text("""
+        UPDATE attempts SET submitted_at = now(), percentage = 25,
+               topic_scores = '[{"topic_id": null, "name_en": "Fractions", "name_mr": "अपूर्णांक",
+                                 "correct": 1, "total": 4}]'::jsonb
+        WHERE id IN (:a1, :b1)
+    """), {"a1": world["att_a1"], "b1": world["att_b1"]})
+
+    await _as(conn, world["admin_a"])
+    batches = await repo.list_batches(conn, world["school_a"])
+    assert [(b["name"], b["student_count"]) for b in batches] == [("A-5", 2)]
+
+    students = await repo.list_batch_students(conn, world["school_a"], world["batch_a"])
+    assert {str(s["user_id"]) for s in students} == {world["student_a1"], world["student_a2"]}
+
+    n, topics = await repo.weak_topics(conn, world["school_a"], batch_id=world["batch_a"])
+    assert n == 1 and topics[0]["name"] == "Fractions" and float(topics[0]["accuracy"]) == 25.0
+
+    # Even if the app layer were tricked into querying school B, RLS returns nothing.
+    assert await repo.list_batches(conn, world["school_b"]) == []
+    assert await repo.weak_topics(conn, world["school_b"]) == (0, [])
