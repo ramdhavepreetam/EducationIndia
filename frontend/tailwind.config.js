@@ -25,9 +25,9 @@ export default {
           200: '#b3cfff',
           300: '#7aaaff',
           400: '#3d80f0',
-          500: '#2351A0',   // sp.blue-light
-          600: '#1B3A6B',   // sp.blue — primary
-          700: '#163060',
+          500: 'rgb(var(--brand-500) / <alpha-value>)',  // tenant-themable (ADR-015); default in index.css
+          600: 'rgb(var(--brand-600) / <alpha-value>)',  // tenant-themable (ADR-015); default in index.css
+          700: 'rgb(var(--brand-700) / <alpha-value>)',  // tenant-themable (ADR-015); default in index.css
           800: '#102346',
           900: '#0d1a35',
           950: '#0F2347',   // sp.blue-dark
@@ -37,9 +37,9 @@ export default {
           100: '#fff0e8',
           200: '#ffd9c0',
           300: '#ffb896',
-          400: '#FF8A5B',   // sp.saffron-light
-          500: '#FF6B35',   // sp.saffron — CTA
-          600: '#E5501A',   // sp.saffron-dark
+          400: 'rgb(var(--accent-400) / <alpha-value>)',  // tenant-themable (ADR-015); default in index.css
+          500: 'rgb(var(--accent-500) / <alpha-value>)',  // tenant-themable (ADR-015); default in index.css
+          600: 'rgb(var(--accent-600) / <alpha-value>)',  // tenant-themable (ADR-015); default in index.css
           700: '#c44018',
           800: '#9d3214',
           900: '#7d280f',

@@ -45,6 +45,16 @@ class Settings(BaseSettings):
     # No default — must be set explicitly so production CORS is never localhost.
     FRONTEND_URL: str
 
+    # ── Multi-tenancy (ADR-015) ──────────────────────────────
+    # Root domain whose subdomains are school portals, e.g. "scholarpath.in".
+    # Empty = subdomain tenancy off (X-Tenant-Slug header still honoured).
+    TENANT_ROOT_DOMAIN: str = ""
+    # Server-only secret mixed into school-student passwords. Never expose it.
+    # Changing it invalidates every school student's login (re-issue PINs).
+    STUDENT_PIN_PEPPER: str = ""
+    # Domain for synthetic school-student auth emails. Never receives mail.
+    STUDENT_EMAIL_DOMAIN: str = "students.scholarpath.internal"
+
     # ── App ──────────────────────────────────────────────────
     DEBUG: bool = False
     APP_NAME: str = "ScholarPath"

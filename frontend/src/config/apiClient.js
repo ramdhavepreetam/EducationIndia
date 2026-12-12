@@ -12,6 +12,7 @@
  * not at module init time). ES modules resolve circular deps lazily.
  */
 import axios from 'axios'
+import { resolveTenantSlug } from '@/config/tenant'
 
 // Lazily imported inside interceptors to avoid circular init issues
 let _authStore = null
@@ -45,6 +46,11 @@ apiClient.interceptors.request.use(async (config) => {
     localStorage.getItem('sp_language') ||
     'en'
   config.headers['X-Language'] = lang
+
+  // ADR-015: tell the backend which school portal this request comes from.
+  // The backend verifies the caller actually belongs to it.
+  const tenant = resolveTenantSlug()
+  if (tenant) config.headers['X-Tenant-Slug'] = tenant
 
   return config
 })

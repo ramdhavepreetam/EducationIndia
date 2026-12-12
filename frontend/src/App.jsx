@@ -16,6 +16,7 @@ import ErrorBoundary from '@/shared/components/ErrorBoundary'
 import LandingPage from '@/pages/LandingPage'
 import { AdminRoute } from '@/modules/admin/components/AdminRoute'
 import { TeacherRoute } from '@/modules/teacher/components/TeacherRoute'
+import { SchoolGate, useTenantStore } from '@/modules/school'
 
 /** Returns the correct landing page for a given user profile, based on role.
  *  Shared between AuthRedirect (OAuth callback) and LoginPage (email/password). */
@@ -153,6 +154,7 @@ export default function App() {
     // AuthRedirect only, so Supabase init latency never blocks auth pages.
     return (
         <ErrorBoundary>
+          <SchoolGate>
             <Routes>
                 {/* Landing page: public for unauthenticated, redirect to app if logged in */}
                 <Route index element={<LandingOrRedirect />} />
@@ -217,6 +219,7 @@ export default function App() {
                     </Route>
                 </Route>
             </Routes>
+          </SchoolGate>
         </ErrorBoundary>
     )
 }
@@ -231,8 +234,12 @@ function LandingOrRedirect() {
     const isLoading = useAuthStore((s) => s.isLoading)
     const user = useAuthStore((s) => s.user)
 
+    const isSchoolPortal = useTenantStore((s) => s.slug !== null)
+
+    // School portals have no marketing page — go straight to the school login.
+    if (isSchoolPortal && !isLoading && !isAuthenticated) return <Navigate to="/login" replace />
     // Auth still initializing → show landing page (not a blank spinner)
-    if (isLoading) return <LandingPage />
+    if (isLoading) return isSchoolPortal ? null : <LandingPage />
     // Logged-in → go to their role home
     if (isAuthenticated) return <Navigate to={getRoleHome(user)} replace />
     // Not logged in → show the marketing landing page
