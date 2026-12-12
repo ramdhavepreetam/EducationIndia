@@ -159,3 +159,14 @@ These edge cases are deferred to a future ADR if needed.
 | question | no change                                   |
 | catalog  | no change                                   |
 | auth     | no change                                   |
+
+---
+
+## Addendum (2026-12-11): school students — see ADR-015
+
+ADR-013 still governs B2C: a parent-owned child profile with no login. Students
+enrolled by a **school** are different: each is a Supabase Auth user
+(`role = 'student'`, `user_profiles.school_id` set) who logs in on the school
+portal with roll number + PIN, and uses the direct-student attempt path
+(`attempts.student_id`). This resolves the "child cannot practise at school
+without parent login" trade-off above, for school users only.

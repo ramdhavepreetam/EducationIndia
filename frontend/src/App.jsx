@@ -16,6 +16,7 @@ import ErrorBoundary from '@/shared/components/ErrorBoundary'
 import LandingPage from '@/pages/LandingPage'
 import { AdminRoute } from '@/modules/admin/components/AdminRoute'
 import { TeacherRoute } from '@/modules/teacher/components/TeacherRoute'
+import { SchoolGate, SchoolStaffRoute, useTenantStore } from '@/modules/school'
 
 /** Returns the correct landing page for a given user profile, based on role.
  *  Shared between AuthRedirect (OAuth callback) and LoginPage (email/password). */
@@ -23,7 +24,8 @@ export function getRoleHome(profile) {
     if (!profile?.is_onboarded) return '/onboarding'
     if (['exam_admin', 'super_admin'].includes(profile?.role)) return '/admin'
     if (profile?.role === 'parent') return '/parent'
-    if (profile?.role === 'teacher') return '/teacher'
+    // ADR-015: school staff (role 'teacher') use the school dashboard on their portal.
+    if (profile?.role === 'teacher') return useTenantStore.getState().slug ? '/school' : '/teacher'
     return '/dashboard'
 }
 
@@ -112,6 +114,28 @@ const StudentResultsPage = lazyNamed(
     'StudentResultsPage'
 )
 
+const SchoolLoginPage = lazyNamed(
+    () => import('@/modules/school/pages/SchoolLoginPage'),
+    'SchoolLoginPage'
+)
+const ImportStudentsPage = lazyNamed(
+    () => import('@/modules/school/pages/ImportStudentsPage'),
+    'ImportStudentsPage'
+)
+
+const SchoolHomePage = lazyNamed(
+    () => import('@/modules/school/pages/SchoolHomePage'),
+    'SchoolHomePage'
+)
+const BatchPage = lazyNamed(
+    () => import('@/modules/school/pages/BatchPage'),
+    'BatchPage'
+)
+const WeeklySummaryPage = lazyNamed(
+    () => import('@/modules/school/pages/WeeklySummaryPage'),
+    'WeeklySummaryPage'
+)
+
 const UpgradePage = lazyNamed(
     () => import('@/modules/payment/pages/UpgradePage'),
     'UpgradePage'
@@ -153,6 +177,7 @@ export default function App() {
     // AuthRedirect only, so Supabase init latency never blocks auth pages.
     return (
         <ErrorBoundary>
+          <SchoolGate>
             <Routes>
                 {/* Landing page: public for unauthenticated, redirect to app if logged in */}
                 <Route index element={<LandingOrRedirect />} />
@@ -161,7 +186,7 @@ export default function App() {
 
                 {/* Public auth routes — redirect away if already authenticated */}
                 <Route element={<AuthLayout />}>
-                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/login" element={<LoginRoute />} />
                     <Route path="/register" element={<RegisterPage />} />
                 </Route>
 
@@ -214,9 +239,16 @@ export default function App() {
                         <Route path="/teacher/students" element={<ErrorBoundary>{routeChunk(<TeacherRoute><TeacherStudentsPage /></TeacherRoute>)}</ErrorBoundary>} />
                         <Route path="/teacher/assign" element={<ErrorBoundary>{routeChunk(<TeacherRoute><AssignExamPage /></TeacherRoute>)}</ErrorBoundary>} />
                         <Route path="/teacher/students/:studentId" element={<ErrorBoundary>{routeChunk(<TeacherRoute><StudentResultsPage /></TeacherRoute>)}</ErrorBoundary>} />
+
+                        {/* School portal (ADR-015) — staff pages, only on a school subdomain */}
+                        <Route path="/school" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><SchoolHomePage /></SchoolStaffRoute>)}</ErrorBoundary>} />
+                        <Route path="/school/batches/:batchId" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><BatchPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
+                        <Route path="/school/batches/:batchId/weekly" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><WeeklySummaryPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
+                        <Route path="/school/students/import" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute adminOnly><ImportStudentsPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
                     </Route>
                 </Route>
             </Routes>
+          </SchoolGate>
         </ErrorBoundary>
     )
 }
@@ -231,8 +263,12 @@ function LandingOrRedirect() {
     const isLoading = useAuthStore((s) => s.isLoading)
     const user = useAuthStore((s) => s.user)
 
+    const isSchoolPortal = useTenantStore((s) => s.slug !== null)
+
+    // School portals have no marketing page — go straight to the school login.
+    if (isSchoolPortal && !isLoading && !isAuthenticated) return <Navigate to="/login" replace />
     // Auth still initializing → show landing page (not a blank spinner)
-    if (isLoading) return <LandingPage />
+    if (isLoading) return isSchoolPortal ? null : <LandingPage />
     // Logged-in → go to their role home
     if (isAuthenticated) return <Navigate to={getRoleHome(user)} replace />
     // Not logged in → show the marketing landing page
@@ -262,6 +298,12 @@ function AuthRedirect() {
     if (!isAuthenticated) return <Navigate to="/login" replace />
     // Role-aware redirect: admin → /admin, parent → /parent, student → /dashboard
     return <Navigate to={getRoleHome(user)} replace />
+}
+
+/** /login: roll-number + PIN / staff login on a school portal, normal login on the root site. */
+function LoginRoute() {
+    const isSchoolPortal = useTenantStore((s) => s.slug !== null)
+    return isSchoolPortal ? routeChunk(<SchoolLoginPage />) : <LoginPage />
 }
 
 /**

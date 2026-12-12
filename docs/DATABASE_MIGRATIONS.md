@@ -55,3 +55,9 @@ the reversal is safe. Do not add new standalone SQL files outside Alembic.
 - `0003_multi_select_questions`
 - `0004_security_advisor_hardening`
 - `0005_scoped_subs`
+- `0006_production_hardening`
+- `0007_cancelled_questions`
+- `0008_content_integrity`
+- `0009_security_advisor`
+- `0010_multi_tenancy` — schools, members, batches, school students, nullable `school_id` (ADR-015)
+- `0011_multi_tenancy_rls` — school RLS helpers + policies (ADR-015)

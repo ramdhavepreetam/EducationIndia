@@ -126,6 +126,9 @@ Routers are registered in `backend/app/main.py`.
 | `/api/media` | media | Admin media upload |
 | `/api/admin` | admin | Admin dashboards, settings, payments, subscriptions, publishing |
 | `/api/payment` | payment | Plans, payment status, Razorpay order/verify/webhook/history |
+| `/api/teacher` | teacher | Independent-teacher assignments (pre-tenancy) |
+| `/api/schools` | school (public) | School branding by slug, roll-number + PIN student login, my-portal |
+| `/api/school` | school | School portal: CSV student import, PIN reset, batches, weak topics, weekly summary (tenant-checked, RLS-enforced) |
 | `/health` | app | Health check |
 
 ## Frontend Routes
@@ -178,6 +181,9 @@ Role homes:
 | `student` | `/dashboard` |
 | `parent` | `/parent` |
 | `exam_admin`, `super_admin` | `/admin` |
+| `teacher` | `/teacher` on the root site, `/school` on a school portal |
+
+School staff keep `role = 'teacher'`; their school role (`school_admin` | `teacher`) lives in `school_members`. School students are `role = 'student'` with `user_profiles.school_id` set. See [Schools / multi-tenancy](#schools--multi-tenancy).
 
 Example role update in Supabase SQL Editor:
 
@@ -366,7 +372,20 @@ VITE_DEFAULT_LANGUAGE=en
 VITE_RAZORPAY_KEY_ID=rzp_test_xxx
 ```
 
-Never commit real `.env`, service-role keys, Razorpay secrets, or Supabase JWT secrets.
+Multi-tenancy (school portals, ADR-015):
+
+```bash
+# backend
+TENANT_ROOT_DOMAIN=scholarpath.example        # empty = no subdomain tenancy (header/?school= still work)
+STUDENT_PIN_PEPPER=<64 hex chars>             # secret; required for school student import/login
+STUDENT_EMAIL_DOMAIN=students.scholarpath.internal
+
+# frontend
+VITE_TENANT_ROOT_DOMAIN=scholarpath.example
+VITE_TENANT_OVERRIDE=                         # local dev: force a school slug
+```
+
+Never commit real `.env`, service-role keys, Razorpay secrets, Supabase JWT secrets, or `STUDENT_PIN_PEPPER`.
 
 ## Local Development
 
@@ -435,6 +454,17 @@ npm test
 npm run build
 ```
 
+Tenant isolation (RLS) tests run against a **separate Supabase test project** and
+skip when `RLS_TEST_DATABASE_URL` is unset:
+
+```bash
+cd backend
+RLS_TEST_DATABASE_URL=postgresql+asyncpg://postgres.<test-ref>:<pw>@<host>:5432/postgres \
+  .venv/bin/pytest tests/rls -v
+```
+
+Test-project setup: [docs/MULTI_TENANCY.md §5](docs/MULTI_TENANCY.md#5-isolation-tests-rls).
+
 Known local issue:
 
 - If `frontend/dist` contains root-owned generated files, `npm run build` may fail while cleaning `dist`.
@@ -478,6 +508,10 @@ curl -sS -o /dev/null -w 'backend:%{http_code}\n' \
 
 ### Frontend: Firebase Hosting
 
+> School portals need wildcard subdomains, which Firebase Hosting doesn't
+> support. Move the frontend to Cloudflare before onboarding schools — see
+> [docs/MULTI_TENANCY.md §4](docs/MULTI_TENANCY.md#4-hosting-cloudflare-wildcard-subdomains).
+
 Normal deploy from `frontend/`:
 
 ```bash
@@ -498,6 +532,33 @@ Smoke check:
 ```bash
 curl -sS -o /dev/null -w 'frontend:%{http_code}\n' https://scholarpath-app.web.app
 ```
+
+## Schools / multi-tenancy
+
+One hosted system; each school gets a branded portal at `{slug}.<root-domain>`.
+The root domain stays the B2C parent site, unchanged. Full guide:
+[docs/MULTI_TENANCY.md](docs/MULTI_TENANCY.md) · decision: [ADR-015](docs/adr/ADR-015-multi-tenancy-schools.md).
+
+**How tenants resolve.** Frontend: `?school=<slug>` → `VITE_TENANT_OVERRIDE` →
+subdomain. It loads branding (name, logo, colours) from
+`GET /api/schools/by-slug/{slug}` and sends `X-Tenant-Slug` on every call. The
+backend checks the caller's school **in the database** on every school-scoped
+request (403 on mismatch) and runs school reads under Postgres RLS.
+
+**Create a school** (after `alembic upgrade head`):
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python scripts/create_school.py \
+  --name "Jnana Prabodhini Prashala" --slug jnana-prabodhini \
+  --admin-email principal@example.org --admin-name "Asha Kulkarni" --dry-run
+```
+
+Drop `--dry-run` to write. `scripts/create_school.sql` covers an admin who
+already has an account. The school admin then adds students by CSV on the
+portal and downloads their PINs; students log in with roll number + PIN.
+
+**Hosting.** Frontend on Cloudflare (Worker with static assets + wildcard route,
+`*` DNS record); backend unchanged. Steps: [docs/MULTI_TENANCY.md §4](docs/MULTI_TENANCY.md#4-hosting-cloudflare-wildcard-subdomains).
 
 ## Exam Data And Import Tooling
 
@@ -649,3 +710,4 @@ Architecture Decision Records are in `docs/adr/`:
 - ADR-012 Question Answer Security
 - ADR-013 Child Profile Model
 - ADR-014 Payment and Access Control
+- ADR-015 Multi-tenancy via school_id + RLS + subdomain branding

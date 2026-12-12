@@ -1,0 +1,15 @@
+// Cloudflare Worker (static assets) config for the frontend — ADR-015.
+// Copy to wrangler.jsonc, replace scholarpath.example with your domain,
+// `npm run build`, then `npx wrangler deploy`. See docs/MULTI_TENANCY.md §4.
+{
+  "name": "scholarpath-web",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [
+    { "pattern": "scholarpath.example/*", "zone_name": "scholarpath.example" },
+    { "pattern": "*.scholarpath.example/*", "zone_name": "scholarpath.example" }
+  ]
+}

@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Tenant theme tokens (ADR-015) ────────────────────────────────────────────
+   RGB triplets so Tailwind opacity modifiers work (bg-brand-500/20).
+   Defaults = ScholarPath colours; school portals override them at runtime
+   from GET /api/schools/by-slug/{slug} (see config/tenant.js). */
+:root {
+  --brand-500: 35 81 160;    /* #2351A0 */
+  --brand-600: 27 58 107;    /* #1B3A6B */
+  --brand-700: 22 48 96;     /* #163060 */
+  --accent-400: 255 138 91;  /* #FF8A5B */
+  --accent-500: 255 107 53;  /* #FF6B35 */
+  --accent-600: 229 80 26;   /* #E5501A */
+}
+
 /* ── Base layer ───────────────────────────────────────────────────────────── */
 @layer base {
   html {
@@ -73,4 +86,20 @@
   .text-gradient {
     @apply bg-gradient-to-r from-brand-500 to-accent-500 bg-clip-text text-transparent;
   }
+}
+
+/* ── Print: weekly summary (ADR-015) ──────────────────────────────────────────
+   Only the .print-area is printed; app chrome (sidebar, header, toolbar) is
+   hidden. Colours are kept so accuracy bars and the brand rule survive. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body { background: #fff !important; }
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area {
+    position: absolute; left: 0; top: 0; width: 100%; max-width: none !important;
+    border: 0 !important; box-shadow: none !important; padding: 0 !important;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .no-print { display: none !important; }
 }

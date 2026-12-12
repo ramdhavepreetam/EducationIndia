@@ -23,6 +23,8 @@ class AccessContext:
     free_exam_id: int
     free_max_attempts: int
     entitled_exam_ids: set[int] = field(default_factory=set)
+    # ADR-015: learner belongs to an active / in-pilot school → full access.
+    school_access: bool = False
 
 
 async def get_access_context(
@@ -36,6 +38,7 @@ async def get_access_context(
         text("""
             SELECT
                 parent_has_active_subscription(:p_parent_id) AS is_paid,
+                school_grants_access(:p_parent_id)          AS school_access,
                 (SELECT value::int FROM app_settings
                  WHERE key = 'free_tier_exam_id')      AS free_exam_id,
                 (SELECT value::int FROM app_settings
@@ -44,9 +47,11 @@ async def get_access_context(
         {"p_parent_id": str(parent_id)},
     )
     row = result.mappings().first()
+    school_access = bool(row.get("school_access"))
     return AccessContext(
         parent_id=parent_id,
-        is_paid=row["is_paid"],
+        is_paid=bool(row["is_paid"]) or school_access,
+        school_access=school_access,
         free_exam_id=row["free_exam_id"],
         free_max_attempts=row["free_max_attempts"],
     )
@@ -57,11 +62,15 @@ async def get_accessible_exam_ids(
     exam_ids: list[int],
     db: AsyncSession,
 ) -> set[int]:
-    """Return exam IDs covered by any active subscription for this parent."""
+    """Return exam IDs covered by any active subscription for this parent,
+    or every requested exam when the learner's school grants access (ADR-015)."""
     if not exam_ids:
         return set()
     result = await db.execute(
         text("""
+            SELECT e.id FROM exams e
+            WHERE e.id = ANY(:exam_ids) AND school_grants_access(:parent_id)
+            UNION
             SELECT DISTINCT e.id
             FROM exams e
             JOIN exam_events ev ON ev.id = e.event_id
@@ -102,6 +111,9 @@ async def can_start_exam(
     Returns (allowed, reason).
     reason is used by the frontend to show the correct UpgradePrompt.
     """
+    if ctx.school_access:
+        return True, ""
+
     if exam_id in ctx.entitled_exam_ids:
         return True, ""
 
@@ -130,6 +142,8 @@ async def can_start_exam(
 
 
 async def can_see_full_analysis(ctx: AccessContext, exam_id: int, db: AsyncSession) -> bool:
+    if ctx.school_access:
+        return True
     if exam_id in ctx.entitled_exam_ids:
         return True
     return ctx.is_paid and await has_exam_entitlement(ctx.parent_id, exam_id, db)

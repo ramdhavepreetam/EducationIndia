@@ -12,6 +12,7 @@
  * not at module init time). ES modules resolve circular deps lazily.
  */
 import axios from 'axios'
+import { resolveTenantSlug } from '@/config/tenant'
 
 // Lazily imported inside interceptors to avoid circular init issues
 let _authStore = null
@@ -46,6 +47,11 @@ apiClient.interceptors.request.use(async (config) => {
     'en'
   config.headers['X-Language'] = lang
 
+  // ADR-015: tell the backend which school portal this request comes from.
+  // The backend verifies the caller actually belongs to it.
+  const tenant = resolveTenantSlug()
+  if (tenant) config.headers['X-Tenant-Slug'] = tenant
+
   return config
 })
 
@@ -56,7 +62,9 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     // 401 → session expired or token tampered — force logout once
-    if (error.response?.status === 401 && !_loggingOut) {
+    // skipAuthRedirect: credential checks (school PIN login) where 401 means
+    // "wrong PIN", not "session expired".
+    if (error.response?.status === 401 && !_loggingOut && !error.config?.skipAuthRedirect) {
       _loggingOut = true
       const store = await getAuthStore()
       store.getState().logout()         // clears store + Supabase session

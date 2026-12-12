@@ -102,3 +102,23 @@ class TestGetTier:
 
     def test_free_tier(self):
         assert get_tier(_ctx(is_paid=False)) == "free"
+
+
+class TestSchoolAccess:
+    """ADR-015: school learners get full access without a subscription."""
+
+    async def test_school_learner_can_start_any_exam(self):
+        ctx = AccessContext(parent_id=uuid4(), is_paid=True, free_exam_id=1,
+                            free_max_attempts=3, school_access=True)
+        db = AsyncMock()
+        allowed, reason = await can_start_exam(ctx, exam_id=99, child_profile_id=uuid4(), db=db)
+        assert (allowed, reason) == (True, "")
+        db.execute.assert_not_called()
+
+    async def test_school_learner_sees_full_analysis(self):
+        ctx = AccessContext(parent_id=uuid4(), is_paid=True, free_exam_id=1,
+                            free_max_attempts=3, school_access=True)
+        assert await can_see_full_analysis(ctx, exam_id=99, db=AsyncMock()) is True
+
+    async def test_b2c_default_has_no_school_access(self):
+        assert _ctx(is_paid=False).school_access is False

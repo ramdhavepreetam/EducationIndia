@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/modules/auth'
 import { SubscriptionStatus, usePaymentStore } from '@/modules/payment'
+import { SchoolBrandMark, useSchoolStore, useTenantStore } from '@/modules/school'
 
 export default function AppLayout() {
     const { t } = useTranslation()
@@ -21,6 +22,10 @@ export default function AppLayout() {
     const isSuperAdmin = user?.role === 'super_admin'
     const isParent = user?.role === 'parent'
     const isTeacher = user?.role === 'teacher'
+    // ADR-015: on a school portal, staff get the school dashboard nav.
+    const isSchoolPortal = useTenantStore((s) => s.slug !== null)
+    const schoolRole = useSchoolStore((s) => s.membership?.member_role)
+    const isSchoolStaff = isSchoolPortal && ['school_admin', 'teacher'].includes(schoolRole)
 
     useEffect(() => {
         if (!isParent) return
@@ -103,6 +108,27 @@ export default function AppLayout() {
         },
     ] : []
 
+    const schoolNavGroups = isSchoolStaff ? [
+        {
+            label: t('school.nav.overview'),
+            items: [
+                { to: '/school', label: t('school.nav.batches'), icon: DashboardIcon },
+            ],
+        },
+        ...(schoolRole === 'school_admin' ? [{
+            label: t('school.nav.students'),
+            items: [
+                { to: '/school/students/import', label: t('school.nav.importStudents'), icon: ProfileIcon },
+            ],
+        }] : []),
+        {
+            label: t('school.nav.account'),
+            items: [
+                { to: '/profile', label: t('nav.profile', 'Profile'), icon: SettingsIcon },
+            ],
+        },
+    ] : []
+
     const navItems = isParent ? [
         { to: '/parent', label: 'Dashboard', icon: DashboardIcon },
         { to: '/payment/history', label: 'Payment History', icon: SubscriptionsIcon },
@@ -129,17 +155,14 @@ export default function AppLayout() {
             <aside className={`flex flex-col w-64 bg-white border-r border-surface-100 fixed md:static inset-y-0 left-0 z-50 transform transition-transform duration-300 md:transform-none ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 {/* Sidebar header */}
                 <div className="h-16 flex items-center gap-3 px-6 border-b border-surface-100">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-accent-500 flex items-center justify-center">
-                        <span className="text-sm font-extrabold text-white">S</span>
-                    </div>
-                    <span className="text-lg font-bold text-gradient">{t('app.name')}</span>
+                    <SchoolBrandMark />
                 </div>
 
                 {/* Navigation */}
                 <nav className="flex-1 p-4 overflow-y-auto">
-                    {(isAdmin || isTeacher) ? (
+                    {(isAdmin || isTeacher || isSchoolStaff) ? (
                         <div className="space-y-5">
-                            {(isAdmin ? adminNavGroups : teacherNavGroups).map((group) => (
+                            {(isAdmin ? adminNavGroups : isSchoolStaff ? schoolNavGroups : teacherNavGroups).map((group) => (
                                 <div key={group.label}>
                                     <p className="px-4 mb-1 text-[10px] font-bold uppercase tracking-widest text-surface-300">
                                         {group.label}
@@ -149,7 +172,7 @@ export default function AppLayout() {
                                             <NavLink
                                                 key={item.to}
                                                 to={item.to}
-                                                end={item.to === '/admin' || item.to === '/teacher'}
+                                                end={item.to === '/admin' || item.to === '/teacher' || item.to === '/school'}
                                                 onClick={closeMobileMenu}
                                                 className={({ isActive }) =>
                                                     `flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${isActive

@@ -1,8 +1,9 @@
 import os
+import re
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -12,6 +13,7 @@ from slowapi.util import get_remote_address
 from app.config import settings
 from app.database import engine
 from app.modules.auth.dependencies import set_jwks_keys
+from app.modules.school.dependencies import tenant_guard
 from app.shared.exceptions import (
     ScholarPathException,
     generic_exception_handler,
@@ -52,6 +54,8 @@ app = FastAPI(
     version=settings.APP_VERSION,
     description="MSCE Scholarship Exam Preparation Portal — multilingual (EN + MR)",
     lifespan=lifespan,
+    # ADR-015: on a school portal, the caller must belong to that school.
+    dependencies=[Depends(tenant_guard)],
     # Disable default /docs in production
     docs_url="/docs" if settings.DEBUG else None,
     redoc_url="/redoc" if settings.DEBUG else None,
@@ -72,9 +76,17 @@ if settings.DEBUG:
         "http://localhost:3000",   # alternative dev port
     ])
 
+# ADR-015: school portals live on {slug}.{TENANT_ROOT_DOMAIN}.
+_origin_regex = (
+    r"https://([a-z0-9-]+\.)?" + re.escape(settings.TENANT_ROOT_DOMAIN.strip(".").lower())
+    if settings.TENANT_ROOT_DOMAIN
+    else None
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
+    allow_origin_regex=_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -108,6 +120,7 @@ from app.modules.media.router import router as media_router
 from app.modules.admin.router import router as admin_router
 from app.modules.payment.router import router as payment_router
 from app.modules.teacher.router import router as teacher_router
+from app.modules.school.router import router as school_router, public_router as school_public_router
 
 app.include_router(user_router,            prefix="/api/users",           tags=["users"])
 app.include_router(parent_router,          prefix="/api/parent",          tags=["parent"])
@@ -121,6 +134,8 @@ app.include_router(media_router,           prefix="/api/media",           tags=[
 app.include_router(admin_router,           prefix="/api/admin",           tags=["admin"])
 app.include_router(payment_router,         prefix="/api/payment",         tags=["payment"])
 app.include_router(teacher_router,         prefix="/api/teacher",         tags=["teacher"])
+app.include_router(school_public_router,   prefix="/api/schools",         tags=["schools"])
+app.include_router(school_router,          prefix="/api/school",          tags=["school"])
 
 # ── Static file serving (local media provider) ────────────────────────────────
 # In production with Cloudinary, this mount is still harmless (empty dir).

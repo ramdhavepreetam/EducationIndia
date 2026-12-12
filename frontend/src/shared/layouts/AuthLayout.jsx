@@ -6,9 +6,11 @@
  */
 import { Outlet, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { useTenantStore } from '@/modules/school'
 
 export default function AuthLayout() {
     const { t, i18n } = useTranslation()
+    const branding = useTenantStore((s) => s.branding)
 
     const toggleLanguage = () => {
         const next = i18n.language === 'en' ? 'mr' : 'en'
@@ -17,7 +19,9 @@ export default function AuthLayout() {
     }
 
     return (
-        <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800">
+        <div className={`min-h-screen relative overflow-hidden bg-gradient-to-br ${
+            branding ? 'from-brand-700 via-brand-600 to-brand-500' : 'from-brand-950 via-brand-900 to-brand-800'
+        }`}>
             {/* Decorative background orbs */}
             <div className="absolute -top-40 -right-40 w-96 h-96 rounded-full bg-brand-500/20 blur-3xl animate-float" />
             <div className="absolute -bottom-40 -left-40 w-96 h-96 rounded-full bg-accent-500/15 blur-3xl animate-float [animation-delay:3s]" />
@@ -59,13 +63,27 @@ export default function AuthLayout() {
             {/* Main content — centered */}
             <div className="relative z-10 min-h-screen flex flex-col items-center justify-center px-4 py-12">
                 {/* Logo / branding — links back to home */}
-                <Link to="/" className="mb-8 text-center animate-fade-in block hover:opacity-90 transition-opacity">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-400 to-accent-500 shadow-glow mb-4">
-                        <span className="text-2xl font-extrabold text-white">S</span>
-                    </div>
-                    <h1 className="text-2xl font-bold text-white">{t('app.name')}</h1>
-                    <p className="mt-1 text-sm text-brand-200">{t('app.tagline')}</p>
-                </Link>
+                {branding ? (
+                    <Link to="/login" className="mb-8 text-center animate-fade-in block">
+                        {branding.logo_url ? (
+                            <img src={branding.logo_url} alt="" className="inline-block w-20 h-20 rounded-2xl object-contain bg-white p-2 shadow-glow mb-4" />
+                        ) : (
+                            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/15 mb-4">
+                                <span className="text-2xl font-extrabold text-white">{branding.name.slice(0, 1)}</span>
+                            </div>
+                        )}
+                        <h1 className="text-2xl font-bold text-white">{branding.name}</h1>
+                        <p className="mt-1 text-xs text-white/70">{t('school.poweredBy')}</p>
+                    </Link>
+                ) : (
+                    <Link to="/" className="mb-8 text-center animate-fade-in block hover:opacity-90 transition-opacity">
+                        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-400 to-accent-500 shadow-glow mb-4">
+                            <span className="text-2xl font-extrabold text-white">S</span>
+                        </div>
+                        <h1 className="text-2xl font-bold text-white">{t('app.name')}</h1>
+                        <p className="mt-1 text-sm text-brand-200">{t('app.tagline')}</p>
+                    </Link>
+                )}
 
                 {/* Page content slot */}
                 <div className="w-full max-w-md animate-slide-up">

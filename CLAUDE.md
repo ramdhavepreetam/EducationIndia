@@ -44,6 +44,9 @@ Payment:   Razorpay (orders, subscriptions, webhooks)
 ├── analysis/     → Scoring engine, topic performance, recommendations, wrong answers
 ├── media/        → File upload, image serving (provider pattern)
 ├── payment/      → Razorpay orders, subscriptions, webhooks, access control
+├── teacher/      → Independent-teacher assignments (pre-tenancy)
+├── school/       → Multi-tenancy (ADR-015): tenant resolution, school-scoped auth,
+│                   CSV student import, roll+PIN login, batches, weekly summary
 └── admin/        → Orchestrator only, zero business logic
 
 /frontend/src/modules/
@@ -103,6 +106,14 @@ payment   → Owns: subscription_plans, subscriptions, payments, app_settings
             Consumes: Auth, User
             RULE: Razorpay webhook handler validates signature before processing.
                   Access control checks are called by attempt module's start_exam.
+
+school    → Owns: schools, school_members, school_batches, school_students
+            Exposes: dependencies.require_school_context/require_school_staff/
+                     require_school_admin, get_tenant_db, tenant_guard
+            Consumes: Auth (verify_token); reads user_profiles/attempts via text()
+            RULE: School reads use get_tenant_db (RLS as caller) AND filter by
+                  school_id. Tenant header never authorizes — DB membership does.
+                  school_id on attempts/assignments is set by trigger, never by app.
 
 admin     → Owns: NO tables
             Exposes: /api/admin/* routes
@@ -663,6 +674,7 @@ Language:
 | ADR-012 | Question Answer Security | Accepted |
 | ADR-013 | Child Profile Model | Accepted |
 | ADR-014 | Payment & Access Control | Accepted |
+| ADR-015 | Multi-tenancy via school_id + RLS + subdomain branding | Accepted |
 
 All ADRs located at: /docs/adr/
 

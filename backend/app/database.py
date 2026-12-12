@@ -55,3 +55,29 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
+
+
+# ── RLS-enforced sessions (ADR-015) ───────────────────────────────────────────
+# The backend normally connects as `postgres`, which bypasses RLS. For
+# school-scoped requests we drop to the Supabase `authenticated` role for the
+# current transaction and publish the caller's id the same way PostgREST does,
+# so auth.uid() — and therefore every RLS policy — applies to our queries too.
+async def apply_rls_identity(session: AsyncSession, user_id) -> None:
+    """Make the rest of this transaction run as `user_id` under RLS.
+
+    Uses transaction-local settings only (SET LOCAL / set_config(..., true)),
+    so nothing leaks to the next request that reuses the pooled connection.
+    """
+    import json
+
+    from sqlalchemy import text
+
+    claims = json.dumps({"sub": str(user_id), "role": "authenticated"})
+    await session.execute(
+        text(
+            "SELECT set_config('request.jwt.claims', :claims, true), "
+            "set_config('request.jwt.claim.sub', :sub, true)"
+        ),
+        {"claims": claims, "sub": str(user_id)},
+    )
+    await session.execute(text("SET LOCAL ROLE authenticated"))
