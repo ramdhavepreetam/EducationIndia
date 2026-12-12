@@ -16,7 +16,7 @@ import ErrorBoundary from '@/shared/components/ErrorBoundary'
 import LandingPage from '@/pages/LandingPage'
 import { AdminRoute } from '@/modules/admin/components/AdminRoute'
 import { TeacherRoute } from '@/modules/teacher/components/TeacherRoute'
-import { SchoolGate, useTenantStore } from '@/modules/school'
+import { SchoolGate, SchoolStaffRoute, useTenantStore } from '@/modules/school'
 
 /** Returns the correct landing page for a given user profile, based on role.
  *  Shared between AuthRedirect (OAuth callback) and LoginPage (email/password). */
@@ -113,6 +113,15 @@ const StudentResultsPage = lazyNamed(
     'StudentResultsPage'
 )
 
+const SchoolLoginPage = lazyNamed(
+    () => import('@/modules/school/pages/SchoolLoginPage'),
+    'SchoolLoginPage'
+)
+const ImportStudentsPage = lazyNamed(
+    () => import('@/modules/school/pages/ImportStudentsPage'),
+    'ImportStudentsPage'
+)
+
 const UpgradePage = lazyNamed(
     () => import('@/modules/payment/pages/UpgradePage'),
     'UpgradePage'
@@ -163,7 +172,7 @@ export default function App() {
 
                 {/* Public auth routes — redirect away if already authenticated */}
                 <Route element={<AuthLayout />}>
-                    <Route path="/login" element={<LoginPage />} />
+                    <Route path="/login" element={<LoginRoute />} />
                     <Route path="/register" element={<RegisterPage />} />
                 </Route>
 
@@ -216,6 +225,9 @@ export default function App() {
                         <Route path="/teacher/students" element={<ErrorBoundary>{routeChunk(<TeacherRoute><TeacherStudentsPage /></TeacherRoute>)}</ErrorBoundary>} />
                         <Route path="/teacher/assign" element={<ErrorBoundary>{routeChunk(<TeacherRoute><AssignExamPage /></TeacherRoute>)}</ErrorBoundary>} />
                         <Route path="/teacher/students/:studentId" element={<ErrorBoundary>{routeChunk(<TeacherRoute><StudentResultsPage /></TeacherRoute>)}</ErrorBoundary>} />
+
+                        {/* School portal (ADR-015) — staff pages, only on a school subdomain */}
+                        <Route path="/school/students/import" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute adminOnly><ImportStudentsPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
                     </Route>
                 </Route>
             </Routes>
@@ -269,6 +281,12 @@ function AuthRedirect() {
     if (!isAuthenticated) return <Navigate to="/login" replace />
     // Role-aware redirect: admin → /admin, parent → /parent, student → /dashboard
     return <Navigate to={getRoleHome(user)} replace />
+}
+
+/** /login: roll-number + PIN / staff login on a school portal, normal login on the root site. */
+function LoginRoute() {
+    const isSchoolPortal = useTenantStore((s) => s.slug !== null)
+    return isSchoolPortal ? routeChunk(<SchoolLoginPage />) : <LoginPage />
 }
 
 /**

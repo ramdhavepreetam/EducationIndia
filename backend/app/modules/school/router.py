@@ -6,14 +6,32 @@ router        → /api/school    (school-scoped: tenant must match caller's scho
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.modules.auth.dependencies import UserIdentity, verify_token
 
-from .dependencies import SchoolContext, normalize_slug, require_school_context
-from .schemas import SchoolBrandingSchema, SchoolMeSchema
+from app.shared.exceptions import BadRequest
+
+from .csv_import import MAX_BYTES
+from .dependencies import (
+    SchoolContext,
+    normalize_slug,
+    require_school_admin,
+    require_school_context,
+)
+from .schemas import (
+    ImportPreviewResponse,
+    ImportResultResponse,
+    ResetPinResponse,
+    SchoolBrandingSchema,
+    SchoolMeSchema,
+    StudentLoginRequest,
+    StudentLoginResponse,
+)
 from .service import school_service
 
 public_router = APIRouter(tags=["schools"])
@@ -35,6 +53,49 @@ async def get_my_portal(
     """Slug of the caller's school portal, or null for B2C users.
     Lets the root site send school users to their own subdomain."""
     return await school_service.get_my_portal(db, identity.id)
+
+
+@public_router.post("/{slug}/student-login", response_model=StudentLoginResponse)
+async def student_login(slug: str, body: StudentLoginRequest, db: AsyncSession = Depends(get_db)):
+    """School code (the portal slug) + roll number + PIN → Supabase session.
+    The frontend hands the tokens to supabase.auth.setSession()."""
+    return await school_service.student_login(db, normalize_slug(slug) or "", body.roll_number, body.pin)
+
+
+async def _read_csv(file: UploadFile) -> bytes:
+    content = await file.read(MAX_BYTES + 1)
+    if not content:
+        raise BadRequest("Upload a CSV file")
+    return content
+
+
+@router.post("/students/import/preview", response_model=ImportPreviewResponse)
+async def preview_import(
+    file: UploadFile = File(...),
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.preview_import(db, ctx, await _read_csv(file))
+
+
+@router.post("/students/import", response_model=ImportResultResponse)
+async def commit_import(
+    file: UploadFile = File(...),
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Creates student logins. PINs are returned once in the response and
+    never stored; the admin must download them."""
+    return await school_service.commit_import(db, ctx, await _read_csv(file))
+
+
+@router.post("/students/{user_id}/reset-pin", response_model=ResetPinResponse)
+async def reset_pin(
+    user_id: UUID,
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.reset_pin(db, ctx, user_id)
 
 
 @router.get("/me", response_model=SchoolMeSchema)

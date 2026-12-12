@@ -62,7 +62,9 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     // 401 → session expired or token tampered — force logout once
-    if (error.response?.status === 401 && !_loggingOut) {
+    // skipAuthRedirect: credential checks (school PIN login) where 401 means
+    // "wrong PIN", not "session expired".
+    if (error.response?.status === 401 && !_loggingOut && !error.config?.skipAuthRedirect) {
       _loggingOut = true
       const store = await getAuthStore()
       store.getState().logout()         // clears store + Supabase session

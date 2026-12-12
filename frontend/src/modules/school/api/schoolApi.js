@@ -5,7 +5,9 @@ export const schoolApi = {
     getBranding: (slug) => apiClient.get(`/api/schools/by-slug/${encodeURIComponent(slug)}`).then((r) => r.data),
     getMyPortal: () => apiClient.get('/api/schools/my-portal').then((r) => r.data),
     studentLogin: (slug, payload) =>
-        apiClient.post(`/api/schools/${encodeURIComponent(slug)}/student-login`, payload).then((r) => r.data),
+        apiClient.post(`/api/schools/${encodeURIComponent(slug)}/student-login`, payload, {
+            skipAuthRedirect: true,
+        }).then((r) => r.data),
 
     // School-scoped (X-Tenant-Slug is added by apiClient)
     getMe: () => apiClient.get('/api/school/me').then((r) => r.data),

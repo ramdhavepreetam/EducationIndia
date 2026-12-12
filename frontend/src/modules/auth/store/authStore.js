@@ -82,6 +82,25 @@ export const useAuthStore = create((set, get) => ({
   // ── Auth actions ──────────────────────────────────────────────────────────
 
   /**
+   * Adopt a session minted by the backend (school roll-number + PIN login,
+   * ADR-015). Returns the user profile.
+   */
+  loginWithSession: async (accessToken, refreshToken) => {
+    const { data, error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    })
+    if (error) throw error
+    set({ token: data.session.access_token })
+    const profile = await authApi.getMe()
+    set({ user: profile, isAuthenticated: true })
+    if (profile.preferred_language) {
+      localStorage.setItem('sp_language', profile.preferred_language)
+    }
+    return profile
+  },
+
+  /**
    * Email + password sign in. Returns the user profile on success.
    * Throws the Supabase error on failure (caught in LoginPage).
    */
