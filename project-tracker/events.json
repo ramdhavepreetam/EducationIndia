@@ -3,6 +3,25 @@
   "events": [
     {
       "date": "2026-12-12",
+      "type": "decision",
+      "title": "Next phase: school pilot readiness (manage students & teachers, batch exam assignment, PIN slips)",
+      "features": [
+        "pr-students",
+        "pr-teachers",
+        "pr-assign",
+        "pr-slips"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "milestone",
+      "title": "PR #5 merged: project tracker",
+      "features": [
+        "project-tracker"
+      ]
+    },
+    {
+      "date": "2026-12-12",
       "type": "milestone",
       "title": "Tracker redesigned as tables with tabs (easier to read, less scrolling)",
       "features": [
