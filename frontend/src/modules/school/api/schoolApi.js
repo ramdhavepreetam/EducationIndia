@@ -35,4 +35,20 @@ export const schoolApi = {
         apiClient.get(`/api/school/batches/${batchId}/weekly-summary`, {
             params: weekStart ? { week_start: weekStart } : {},
         }).then((r) => r.data),
+
+    // Pilot readiness: student / staff management, batch assignments
+    listStudents: (params = {}) => apiClient.get('/api/school/students', { params }).then((r) => r.data),
+    addStudent: (payload) => apiClient.post('/api/school/students', payload).then((r) => r.data),
+    updateStudent: (userId, payload) => apiClient.patch(`/api/school/students/${userId}`, payload).then((r) => r.data),
+    deactivateStudent: (userId) => apiClient.post(`/api/school/students/${userId}/deactivate`).then((r) => r.data),
+    reactivateStudent: (userId) => apiClient.post(`/api/school/students/${userId}/reactivate`).then((r) => r.data),
+    listStaff: () => apiClient.get('/api/school/staff').then((r) => r.data),
+    addTeacher: (payload) => apiClient.post('/api/school/staff', payload).then((r) => r.data),
+    removeTeacher: (userId) => apiClient.delete(`/api/school/staff/${userId}`).then((r) => r.data),
+    listExams: (batchId) => apiClient.get('/api/school/exams', { params: batchId ? { batch_id: batchId } : {} }).then((r) => r.data),
+    getBatchAssignments: (batchId) => apiClient.get(`/api/school/batches/${batchId}/assignments`).then((r) => r.data),
+    assignExam: (batchId, payload) => apiClient.post(`/api/school/batches/${batchId}/assignments`, payload).then((r) => r.data),
+    getAssignmentProgress: (batchId, examId) => apiClient.get(`/api/school/batches/${batchId}/assignments/${examId}`).then((r) => r.data),
+    unassignExam: (batchId, examId) => apiClient.delete(`/api/school/batches/${batchId}/assignments/${examId}`).then((r) => r.data),
+    getMyAssignments: () => apiClient.get('/api/school/my-assignments').then((r) => r.data),
 }

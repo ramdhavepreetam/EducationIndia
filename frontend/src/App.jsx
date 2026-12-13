@@ -136,6 +136,15 @@ const WeeklySummaryPage = lazyNamed(
     'WeeklySummaryPage'
 )
 
+const StudentsPage = lazyNamed(
+    () => import('@/modules/school/pages/StudentsPage'),
+    'StudentsPage'
+)
+const StaffPage = lazyNamed(
+    () => import('@/modules/school/pages/StaffPage'),
+    'StaffPage'
+)
+
 const UpgradePage = lazyNamed(
     () => import('@/modules/payment/pages/UpgradePage'),
     'UpgradePage'
@@ -244,6 +253,8 @@ export default function App() {
                         <Route path="/school" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><SchoolHomePage /></SchoolStaffRoute>)}</ErrorBoundary>} />
                         <Route path="/school/batches/:batchId" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><BatchPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
                         <Route path="/school/batches/:batchId/weekly" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><WeeklySummaryPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
+                        <Route path="/school/students" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute><StudentsPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
+                        <Route path="/school/staff" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute adminOnly><StaffPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
                         <Route path="/school/students/import" element={<ErrorBoundary>{routeChunk(<SchoolStaffRoute adminOnly><ImportStudentsPage /></SchoolStaffRoute>)}</ErrorBoundary>} />
                     </Route>
                 </Route>
