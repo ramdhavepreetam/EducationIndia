@@ -1,0 +1,105 @@
+{
+  "_help": "Things git can't see: deploys, production migrations, incidents, decisions. Newest first. type = deploy | migration | incident | decision | data | milestone",
+  "events": [
+    {
+      "date": "2026-12-12",
+      "type": "milestone",
+      "title": "Tracker redesigned as tables with tabs (easier to read, less scrolling)",
+      "features": [
+        "project-tracker"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "milestone",
+      "title": "Project tracker dashboard added",
+      "features": [
+        "project-tracker"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "incident",
+      "title": "Owner couldn't log in to demo-school: credentials weren't shown in chat (no system bug)",
+      "features": [
+        "mt-browser-check"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "data",
+      "title": "Created demo-school (admin, teacher, 3 students); 22/22 end-to-end checks passed on production",
+      "features": [
+        "mt-demo"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "deploy",
+      "title": "Frontend deployed to Firebase with school portal support",
+      "features": [
+        "deploy-frontend",
+        "mt-tenant"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "deploy",
+      "title": "Backend revision 00026-jfc on Cloud Run; STUDENT_PIN_PEPPER set",
+      "features": [
+        "deploy-backend",
+        "mt-pin-login"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "milestone",
+      "title": "PR #4 merged: multi-tenancy for schools",
+      "features": [
+        "mt-data-model",
+        "mt-rls",
+        "mt-tenant",
+        "mt-import",
+        "mt-pin-login",
+        "mt-dashboard",
+        "mt-weekly",
+        "mt-create-school"
+      ]
+    },
+    {
+      "date": "2026-12-11",
+      "type": "migration",
+      "title": "Production migrated to 0011_multi_tenancy_rls after a rolled-back dry run (12/12 RLS tests passed)",
+      "features": [
+        "mt-data-model",
+        "mt-rls",
+        "db-migrations"
+      ]
+    },
+    {
+      "date": "2026-12-11",
+      "type": "incident",
+      "title": "Supabase project paused (free tier); API returned 500 until it was restored",
+      "features": [
+        "keepalive"
+      ]
+    },
+    {
+      "date": "2026-12-11",
+      "type": "decision",
+      "title": "Schools: Cloudflare for subdomains, roll number + PIN login, separate RLS test project (ADR-015)",
+      "features": [
+        "mt-pin-login",
+        "custom-domain"
+      ]
+    },
+    {
+      "date": "2026-08-26",
+      "type": "deploy",
+      "title": "Backend revision 00025 on Cloud Run",
+      "features": [
+        "deploy-backend"
+      ]
+    }
+  ]
+}
