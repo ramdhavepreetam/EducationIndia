@@ -299,5 +299,275 @@ class SchoolRepository:
         )).mappings().all()
         return [dict(r) for r in rows]
 
+    # ── Student management ───────────────────────────────────────────────────
+
+    async def list_students(
+        self, db: AsyncSession, school_id: UUID, *,
+        batch_id: int | None = None, search: str | None = None, include_inactive: bool = False,
+    ) -> list[dict]:
+        where = ["ss.school_id = :sid"]
+        params: dict = {"sid": str(school_id)}
+        if batch_id is not None:
+            where.append("ss.batch_id = :bid"); params["bid"] = batch_id
+        if not include_inactive:
+            where.append("up.is_active = true")
+        if search:
+            where.append("(up.full_name ILIKE :q OR ss.roll_number ILIKE :q)"); params["q"] = f"%{search.strip()}%"
+        rows = (await db.execute(
+            text(f"""
+                SELECT ss.user_id, up.full_name, ss.roll_number, up.std_class, up.is_active,
+                       ss.batch_id, b.name AS batch_name, ss.parent_phone,
+                       (ss.locked_until IS NOT NULL AND ss.locked_until > now()) AS is_locked,
+                       COUNT(a.id)         AS tests_taken,
+                       AVG(a.percentage)   AS avg_percentage,
+                       MAX(a.submitted_at) AS last_attempt_at
+                FROM school_students ss
+                JOIN user_profiles up ON up.id = ss.user_id
+                LEFT JOIN school_batches b ON b.id = ss.batch_id
+                LEFT JOIN attempts a
+                       ON a.student_id = ss.user_id AND a.school_id = ss.school_id AND a.status = 'submitted'
+                WHERE {' AND '.join(where)}
+                GROUP BY ss.user_id, up.full_name, ss.roll_number, up.std_class, up.is_active,
+                         ss.batch_id, b.name, ss.parent_phone, ss.locked_until
+                ORDER BY b.name NULLS LAST, length(ss.roll_number), ss.roll_number
+            """),
+            params,
+        )).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def get_student_detail(self, db: AsyncSession, school_id: UUID, user_id: UUID) -> dict | None:
+        row = (await db.execute(
+            text("""
+                SELECT ss.user_id, up.full_name, ss.roll_number, up.std_class, up.is_active,
+                       ss.batch_id, b.name AS batch_name, ss.parent_phone
+                FROM school_students ss
+                JOIN user_profiles up ON up.id = ss.user_id
+                LEFT JOIN school_batches b ON b.id = ss.batch_id
+                WHERE ss.school_id = :sid AND ss.user_id = :uid
+            """),
+            {"sid": str(school_id), "uid": str(user_id)},
+        )).mappings().one_or_none()
+        return dict(row) if row else None
+
+    async def update_student(
+        self, db: AsyncSession, school_id: UUID, user_id: UUID, *,
+        full_name: str | None = None, std_class: int | None = None,
+        batch_id: int | None = None, parent_phone: str | None = None, set_phone: bool = False,
+    ) -> None:
+        profile_sets, params = [], {"sid": str(school_id), "uid": str(user_id)}
+        if full_name is not None:
+            profile_sets.append("full_name = :name"); params["name"] = full_name
+        if std_class is not None:
+            profile_sets.append("std_class = :std"); params["std"] = std_class
+        if profile_sets:
+            await db.execute(
+                text(f"UPDATE user_profiles SET {', '.join(profile_sets)} WHERE id = :uid AND school_id = :sid"),
+                params,
+            )
+        ss_sets = []
+        if batch_id is not None:
+            ss_sets.append("batch_id = :bid"); params["bid"] = batch_id
+        if set_phone:
+            ss_sets.append("parent_phone = :phone"); params["phone"] = parent_phone
+        if ss_sets:
+            await db.execute(
+                text(f"UPDATE school_students SET {', '.join(ss_sets)} WHERE user_id = :uid AND school_id = :sid"),
+                params,
+            )
+
+    async def set_student_active(self, db: AsyncSession, school_id: UUID, user_id: UUID, active: bool) -> None:
+        await db.execute(
+            text("UPDATE user_profiles SET is_active = :a WHERE id = :uid AND school_id = :sid"),
+            {"a": active, "uid": str(user_id), "sid": str(school_id)},
+        )
+
+    # ── Staff management (privileged session: reads auth.users) ──────────────
+
+    async def list_members(self, db: AsyncSession, school_id: UUID) -> list[dict]:
+        rows = (await db.execute(
+            text("""
+                SELECT m.user_id, up.full_name, au.email, m.role, m.created_at
+                FROM school_members m
+                JOIN user_profiles up ON up.id = m.user_id
+                LEFT JOIN auth.users au ON au.id = m.user_id
+                WHERE m.school_id = :sid
+                ORDER BY m.role, up.full_name
+            """),
+            {"sid": str(school_id)},
+        )).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def find_user_by_email(self, db: AsyncSession, email: str) -> dict | None:
+        row = (await db.execute(
+            text("""
+                SELECT u.id, up.role::text AS role, up.school_id,
+                       (SELECT school_id FROM school_members WHERE user_id = u.id) AS member_school_id
+                FROM auth.users u LEFT JOIN user_profiles up ON up.id = u.id
+                WHERE lower(u.email) = lower(:e)
+            """),
+            {"e": email.strip()},
+        )).mappings().one_or_none()
+        return dict(row) if row else None
+
+    async def add_member(self, db: AsyncSession, school_id: UUID, user_id: UUID, full_name: str, role: str) -> None:
+        await db.execute(
+            text("INSERT INTO user_profiles (id, full_name) VALUES (:uid, :n) ON CONFLICT (id) DO NOTHING"),
+            {"uid": str(user_id), "n": full_name},
+        )
+        await db.execute(
+            text("UPDATE user_profiles SET role = 'teacher', full_name = :n, is_onboarded = true WHERE id = :uid"),
+            {"uid": str(user_id), "n": full_name},
+        )
+        await db.execute(
+            text("INSERT INTO school_members (school_id, user_id, role) VALUES (:sid, :uid, :r)"),
+            {"sid": str(school_id), "uid": str(user_id), "r": role},
+        )
+
+    async def remove_teacher(self, db: AsyncSession, school_id: UUID, user_id: UUID) -> bool:
+        removed = (await db.execute(
+            text("""
+                DELETE FROM school_members
+                WHERE school_id = :sid AND user_id = :uid AND role = 'teacher'
+                RETURNING user_id
+            """),
+            {"sid": str(school_id), "uid": str(user_id)},
+        )).first()
+        return removed is not None
+
+    # ── Exams + batch assignments ────────────────────────────────────────────
+
+    async def list_active_exams(self, db: AsyncSession, std_class: int | None = None) -> list[dict]:
+        """Public catalog data — call on the privileged session (RLS hides
+        exams whose event is inactive, which the catalog still serves)."""
+        params: dict = {}
+        cls = ""
+        if std_class is not None:
+            cls = "AND ev.std_class = :std"; params["std"] = std_class
+        rows = (await db.execute(
+            text(f"""
+                SELECT e.id, e.paper_code, e.title_en, e.title_mr, ev.std_class, ev.year
+                FROM exams e JOIN exam_events ev ON ev.id = e.event_id
+                WHERE e.is_active = true {cls}
+                ORDER BY ev.std_class, ev.year DESC, e.paper_code, e.id
+            """),
+            params,
+        )).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def assign_exam_to_batch(
+        self, db: AsyncSession, school_id: UUID, batch_id: int, exam_id: int, teacher_id: UUID, due_at,
+    ) -> int:
+        """One exam_assignments row per active student in the batch. Re-assigning
+        refreshes the due date and restarts completion tracking (valid_from)."""
+        rows = (await db.execute(
+            text("""
+                INSERT INTO exam_assignments
+                    (exam_id, student_id, assigned_by, assignment_type, max_attempts,
+                     valid_from, valid_until, is_active)
+                SELECT :eid, ss.user_id, :tid, 'assigned', 10, now(), :due, true
+                FROM school_students ss JOIN user_profiles up ON up.id = ss.user_id
+                WHERE ss.school_id = :sid AND ss.batch_id = :bid AND up.is_active = true
+                ON CONFLICT (exam_id, student_id) DO UPDATE
+                    SET assigned_by = EXCLUDED.assigned_by,
+                        assignment_type = 'assigned',
+                        valid_from = now(),
+                        valid_until = EXCLUDED.valid_until,
+                        is_active = true
+                RETURNING student_id
+            """),
+            {"eid": exam_id, "tid": str(teacher_id), "due": due_at, "sid": str(school_id), "bid": batch_id},
+        )).all()
+        return len(rows)
+
+    async def unassign_exam_from_batch(self, db: AsyncSession, school_id: UUID, batch_id: int, exam_id: int) -> int:
+        rows = (await db.execute(
+            text("""
+                UPDATE exam_assignments ea SET is_active = false
+                FROM school_students ss
+                WHERE ea.student_id = ss.user_id AND ss.school_id = :sid AND ss.batch_id = :bid
+                  AND ea.school_id = :sid AND ea.exam_id = :eid AND ea.assigned_by IS NOT NULL
+                RETURNING ea.id
+            """),
+            {"sid": str(school_id), "bid": batch_id, "eid": exam_id},
+        )).all()
+        return len(rows)
+
+    async def batch_assignments(self, db: AsyncSession, school_id: UUID, batch_id: int) -> list[dict]:
+        rows = (await db.execute(
+            text("""
+                SELECT ea.exam_id,
+                       MAX(ea.valid_until)                        AS due_at,
+                       MIN(COALESCE(ea.valid_from, ea.created_at)) AS assigned_at,
+                       COUNT(*)                                   AS assigned,
+                       COUNT(*) FILTER (WHERE EXISTS (
+                           SELECT 1 FROM attempts a
+                           WHERE a.student_id = ea.student_id AND a.exam_id = ea.exam_id
+                             AND a.status = 'submitted'
+                             AND a.submitted_at >= COALESCE(ea.valid_from, ea.created_at)
+                       ))                                         AS completed
+                FROM exam_assignments ea
+                JOIN school_students ss ON ss.user_id = ea.student_id AND ss.school_id = ea.school_id
+                WHERE ea.school_id = :sid AND ss.batch_id = :bid
+                  AND ea.assigned_by IS NOT NULL AND ea.is_active = true
+                GROUP BY ea.exam_id
+                ORDER BY MAX(ea.valid_until) NULLS LAST, ea.exam_id
+            """),
+            {"sid": str(school_id), "bid": batch_id},
+        )).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def assignment_progress(self, db: AsyncSession, school_id: UUID, batch_id: int, exam_id: int) -> list[dict]:
+        rows = (await db.execute(
+            text("""
+                SELECT ss.user_id, up.full_name, ss.roll_number,
+                       MAX(a.percentage)   AS best_percentage,
+                       MAX(a.submitted_at) AS submitted_at
+                FROM exam_assignments ea
+                JOIN school_students ss ON ss.user_id = ea.student_id AND ss.school_id = ea.school_id
+                JOIN user_profiles up ON up.id = ss.user_id
+                LEFT JOIN attempts a
+                       ON a.student_id = ea.student_id AND a.exam_id = ea.exam_id AND a.status = 'submitted'
+                      AND a.submitted_at >= COALESCE(ea.valid_from, ea.created_at)
+                WHERE ea.school_id = :sid AND ss.batch_id = :bid AND ea.exam_id = :eid
+                  AND ea.assigned_by IS NOT NULL AND ea.is_active = true
+                GROUP BY ss.user_id, up.full_name, ss.roll_number
+                ORDER BY (MAX(a.submitted_at) IS NOT NULL), length(ss.roll_number), ss.roll_number
+            """),
+            {"sid": str(school_id), "bid": batch_id, "eid": exam_id},
+        )).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def my_assignments(self, db: AsyncSession, school_id: UUID, student_id: UUID) -> list[dict]:
+        rows = (await db.execute(
+            text("""
+                SELECT ea.exam_id, ea.valid_until AS due_at,
+                       COALESCE(ea.valid_from, ea.created_at) AS assigned_at,
+                       EXISTS (
+                           SELECT 1 FROM attempts a
+                           WHERE a.student_id = ea.student_id AND a.exam_id = ea.exam_id
+                             AND a.status = 'submitted'
+                             AND a.submitted_at >= COALESCE(ea.valid_from, ea.created_at)
+                       ) AS completed
+                FROM exam_assignments ea
+                WHERE ea.school_id = :sid AND ea.student_id = :uid
+                  AND ea.assigned_by IS NOT NULL AND ea.is_active = true
+                ORDER BY completed, ea.valid_until NULLS LAST
+            """),
+            {"sid": str(school_id), "uid": str(student_id)},
+        )).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def get_exams_by_ids(self, db: AsyncSession, exam_ids: list[int]) -> dict[int, dict]:
+        if not exam_ids:
+            return {}
+        rows = (await db.execute(
+            text("""
+                SELECT e.id, e.paper_code, e.title_en, e.title_mr, e.is_active
+                FROM exams e WHERE e.id = ANY(:ids)
+            """),
+            {"ids": exam_ids},
+        )).mappings().all()
+        return {r["id"]: dict(r) for r in rows}
+
 
 school_repository = SchoolRepository()

@@ -295,3 +295,56 @@ async def test_dashboard_queries_run_and_are_rls_bounded(conn, world):
     # Even if the app layer were tricked into querying school B, RLS returns nothing.
     assert await repo.list_batches(conn, world["school_b"]) == []
     assert await repo.weak_topics(conn, world["school_b"]) == (0, [])
+
+
+# ── Pilot readiness: student list, batch assignments (real SQL under RLS) ────
+
+async def test_student_list_and_assignments_under_rls(conn, world):
+    from app.modules.school.repository import school_repository as repo
+
+    exam_id = world["exam_id"]
+    # Privileged writes (as the backend does after require_school_staff):
+    n = await repo.assign_exam_to_batch(conn, world["school_a"], world["batch_a"], exam_id, world["admin_a"], None)
+    assert n == 2
+    # Re-assigning is an upsert, not a duplicate.
+    assert await repo.assign_exam_to_batch(conn, world["school_a"], world["batch_a"], exam_id, world["admin_a"], None) == 2
+    # A submitted attempt AFTER assignment counts as completion.
+    await conn.execute(text("""
+        INSERT INTO attempts (student_id, exam_id, status, submitted_at, percentage)
+        VALUES (:s, :e, 'submitted', now() + interval '1 second', 64)
+    """), {"s": world["student_a1"], "e": exam_id})
+
+    await _as(conn, world["admin_a"])
+    students = await repo.list_students(conn, world["school_a"])
+    assert {str(s["user_id"]) for s in students} == {world["student_a1"], world["student_a2"]}
+    rows = await repo.batch_assignments(conn, world["school_a"], world["batch_a"])
+    assert [(r["exam_id"], r["assigned"], r["completed"]) for r in rows] == [(exam_id, 2, 1)]
+    progress = await repo.assignment_progress(conn, world["school_a"], world["batch_a"], exam_id)
+    done = {str(p["user_id"]): p["submitted_at"] is not None for p in progress}
+    assert done == {world["student_a1"]: True, world["student_a2"]: False}
+
+    # School B staff see none of it, even when pointed at school A's ids.
+    await _as(conn, world["teacher_b"])
+    assert await repo.list_students(conn, world["school_a"]) == []
+    assert await repo.batch_assignments(conn, world["school_a"], world["batch_a"]) == []
+
+    # The student sees only their own assignment.
+    await _as(conn, world["student_a2"])
+    mine = await repo.my_assignments(conn, world["school_a"], world["student_a2"])
+    assert [(m["exam_id"], m["completed"]) for m in mine] == [(exam_id, False)]
+    assert await repo.my_assignments(conn, world["school_a"], world["student_a1"]) == []
+
+
+async def test_deactivated_student_is_hidden_and_cannot_log_in(conn, world):
+    from app.modules.school.repository import school_repository as repo
+
+    await repo.set_student_active(conn, world["school_a"], world["student_a2"], False)
+    # Wrong school id is a no-op.
+    await repo.set_student_active(conn, world["school_b"], world["student_a1"], False)
+    login = await repo.get_student_for_login(conn, world["school_a"], "2")
+    assert login["is_active"] is False
+    await _as(conn, world["admin_a"])
+    active = await repo.list_students(conn, world["school_a"])
+    assert {str(s["user_id"]) for s in active} == {world["student_a1"]}
+    everyone = await repo.list_students(conn, world["school_a"], include_inactive=True)
+    assert len(everyone) == 2
