@@ -680,6 +680,24 @@ All ADRs located at: /docs/adr/
 
 ---
 
+## Project Tracker — keep it current (REQUIRED)
+
+`project-tracker/` is the owner's view of progress (see its README). After ANY
+change to this project, before reporting back:
+
+1. `project-tracker/features.json`: update the status/notes of every feature
+   touched; add new features (with `paths`) when work starts on them.
+2. `project-tracker/events.json`: add an entry for anything git can't see:
+   deploys, production migrations, incidents, decisions, prod data changes.
+3. Run `python3 project-tracker/build.py` (fails on bad data / missing paths).
+4. Republish the claude.ai dashboard Artifact from `project-tracker/artifact.html`
+   (same URL; it is recorded in the project memory).
+
+Commits are picked up from git automatically. Never mark a feature `done`
+unless it is merged AND deployed/verified.
+
+---
+
 ## What AI Should NOT Do in This Project
 
 ```

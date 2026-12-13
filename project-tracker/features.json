@@ -1,0 +1,465 @@
+{
+  "project": "ScholarPath",
+  "statuses": {
+    "done": "Shipped and working",
+    "in_progress": "Being worked on now",
+    "pending": "Planned next, not started",
+    "blocked": "Waiting on something outside the code",
+    "later": "Backlog / out of scope for now"
+  },
+  "areas": [
+    {
+      "id": "platform",
+      "name": "Platform & infrastructure"
+    },
+    {
+      "id": "exam",
+      "name": "Exam engine"
+    },
+    {
+      "id": "family",
+      "name": "Parents & students (B2C)"
+    },
+    {
+      "id": "payments",
+      "name": "Payments & access"
+    },
+    {
+      "id": "admin",
+      "name": "Admin & content"
+    },
+    {
+      "id": "schools",
+      "name": "Schools (multi-tenancy)"
+    }
+  ],
+  "features": [
+    {
+      "id": "auth",
+      "area": "platform",
+      "title": "Login: Google + email/password",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/auth",
+        "frontend/src/modules/auth"
+      ],
+      "refs": [
+        "ADR-001"
+      ],
+      "notes": "Supabase Auth. ES256 tokens verified via JWKS; role read from user_profiles."
+    },
+    {
+      "id": "facebook-oauth",
+      "area": "platform",
+      "title": "Facebook login",
+      "status": "pending",
+      "owner": "you",
+      "notes": "Enable in Supabase dashboard → Authentication → Providers → Facebook (App ID + Secret)."
+    },
+    {
+      "id": "db-migrations",
+      "area": "platform",
+      "title": "Database schema + Alembic migrations",
+      "status": "done",
+      "paths": [
+        "backend/alembic",
+        "database"
+      ],
+      "refs": [
+        "ADR-008",
+        "docs/DATABASE_MIGRATIONS.md"
+      ],
+      "notes": "Production at 0011_multi_tenancy_rls."
+    },
+    {
+      "id": "security-hardening",
+      "area": "platform",
+      "title": "RLS / Security Advisor hardening",
+      "status": "done",
+      "paths": [
+        "database/migration_security_advisor_20260430.sql",
+        "database/migration_security_advisor_20260826.sql",
+        "database/migration_production_hardening.sql"
+      ],
+      "refs": [
+        "ADR-012"
+      ]
+    },
+    {
+      "id": "deploy-backend",
+      "area": "platform",
+      "title": "Backend on Google Cloud Run",
+      "status": "done",
+      "paths": [
+        "backend/Dockerfile"
+      ],
+      "notes": "Live revision scholarpath-backend-00026-jfc (2026-12-12)."
+    },
+    {
+      "id": "deploy-frontend",
+      "area": "platform",
+      "title": "Frontend on Firebase Hosting",
+      "status": "done",
+      "paths": [
+        "frontend/firebase.json"
+      ],
+      "notes": "https://scholarpath-app.web.app"
+    },
+    {
+      "id": "keepalive",
+      "area": "platform",
+      "title": "Keep Supabase awake (UptimeRobot)",
+      "status": "pending",
+      "owner": "you",
+      "priority": 1,
+      "notes": "Free Supabase paused on 2026-12-11 and took the site down. Ping /api/catalog/boards every 5 min (not /health — it doesn't touch the DB)."
+    },
+    {
+      "id": "custom-domain",
+      "area": "platform",
+      "title": "Custom domain on Cloudflare (school subdomains)",
+      "status": "pending",
+      "owner": "you",
+      "priority": 4,
+      "refs": [
+        "docs/MULTI_TENANCY.md"
+      ],
+      "notes": "Needed for school.yourdomain portals. Until then schools use ?school=<slug>."
+    },
+    {
+      "id": "project-tracker",
+      "area": "platform",
+      "title": "Project tracker dashboard",
+      "status": "done",
+      "paths": [
+        "project-tracker"
+      ],
+      "notes": "Table view with Features / Up next / Change log tabs. Local: project-tracker/dashboard.html. Online: claude.ai artifact (link in chat). Not committed to git yet."
+    },
+    {
+      "id": "hindi",
+      "area": "platform",
+      "title": "Hindi language",
+      "status": "later",
+      "refs": [
+        "ADR-003"
+      ],
+      "notes": "Schema is Hindi-ready (add *_hi columns + hi.json)."
+    },
+    {
+      "id": "catalog",
+      "area": "exam",
+      "title": "Exam catalog (boards, events, papers, topics)",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/catalog"
+      ],
+      "refs": [
+        "ADR-011"
+      ]
+    },
+    {
+      "id": "question-bank",
+      "area": "exam",
+      "title": "Question bank + safe delivery",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/question"
+      ],
+      "refs": [
+        "ADR-004",
+        "ADR-012"
+      ],
+      "notes": "correct_option never sent during an active exam."
+    },
+    {
+      "id": "attempt",
+      "area": "exam",
+      "title": "Exam taking: timer, palette, autosave",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/attempt",
+        "frontend/src/modules/attempt"
+      ],
+      "refs": [
+        "ADR-005"
+      ]
+    },
+    {
+      "id": "analysis",
+      "area": "exam",
+      "title": "Scoring, result page, PDF report card",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/analysis",
+        "frontend/src/modules/analysis"
+      ],
+      "refs": [
+        "ADR-006"
+      ]
+    },
+    {
+      "id": "cancelled-questions",
+      "area": "exam",
+      "title": "Cancelled questions + content integrity guards",
+      "status": "done",
+      "paths": [
+        "database/migration_cancelled_questions.sql",
+        "database/migration_content_integrity_guards.sql"
+      ]
+    },
+    {
+      "id": "exam-browse",
+      "area": "exam",
+      "title": "Public exam catalog browsing page",
+      "status": "later",
+      "notes": "frontend modules/exam not started."
+    },
+    {
+      "id": "student-dashboard",
+      "area": "family",
+      "title": "Student dashboard",
+      "status": "done",
+      "paths": [
+        "frontend/src/modules/dashboard"
+      ]
+    },
+    {
+      "id": "child-profiles",
+      "area": "family",
+      "title": "Parent-owned child profiles",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/user/child_router.py",
+        "backend/app/modules/user/child_service.py"
+      ],
+      "refs": [
+        "ADR-013"
+      ]
+    },
+    {
+      "id": "parent-dashboard",
+      "area": "family",
+      "title": "Parent dashboard + mistakes review",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/user/parent_router.py",
+        "frontend/src/modules/parent"
+      ]
+    },
+    {
+      "id": "profile",
+      "area": "family",
+      "title": "Onboarding + profile (avatar, password, language)",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/user/router.py",
+        "frontend/src/modules/user"
+      ]
+    },
+    {
+      "id": "razorpay",
+      "area": "payments",
+      "title": "Razorpay checkout + webhooks",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/payment",
+        "frontend/src/modules/payment"
+      ],
+      "refs": [
+        "ADR-014"
+      ]
+    },
+    {
+      "id": "entitlements",
+      "area": "payments",
+      "title": "Free tier + scoped plan entitlements",
+      "status": "done",
+      "paths": [
+        "backend/app/shared/access_control.py",
+        "database/migration_scoped_subscription_entitlements.sql"
+      ]
+    },
+    {
+      "id": "school-billing",
+      "area": "payments",
+      "title": "Per-school billing",
+      "status": "later",
+      "notes": "Invoicing schools manually for now; schools.status + pilot dates kept for this."
+    },
+    {
+      "id": "admin-panel",
+      "area": "admin",
+      "title": "Admin panel (dashboard, publish, stats, settings)",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/admin",
+        "frontend/src/modules/admin"
+      ]
+    },
+    {
+      "id": "question-manager",
+      "area": "admin",
+      "title": "Question manager (browse / add / CSV+JSON import)",
+      "status": "done",
+      "paths": [
+        "frontend/src/modules/admin/components"
+      ]
+    },
+    {
+      "id": "media",
+      "area": "admin",
+      "title": "Media uploads (local / Cloudinary / R2)",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/media"
+      ],
+      "refs": [
+        "ADR-007"
+      ]
+    },
+    {
+      "id": "teacher-portal",
+      "area": "admin",
+      "title": "Independent teacher portal (assign exams)",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/teacher",
+        "frontend/src/modules/teacher"
+      ]
+    },
+    {
+      "id": "mt-data-model",
+      "area": "schools",
+      "title": "Schools data model (school_id, batches, members)",
+      "status": "done",
+      "paths": [
+        "database/migration_multi_tenancy.sql",
+        "backend/alembic/versions/0010_multi_tenancy.py"
+      ],
+      "refs": [
+        "ADR-015",
+        "PR #4"
+      ],
+      "notes": "Applied to production 2026-12-11. All existing rows stay B2C (school_id NULL)."
+    },
+    {
+      "id": "mt-rls",
+      "area": "schools",
+      "title": "School isolation (RLS) + isolation tests",
+      "status": "done",
+      "paths": [
+        "database/migration_multi_tenancy_rls.sql",
+        "backend/tests/rls"
+      ],
+      "refs": [
+        "ADR-015"
+      ],
+      "notes": "12/12 isolation tests passed on production in rolled-back transactions."
+    },
+    {
+      "id": "mt-tenant",
+      "area": "schools",
+      "title": "Tenant resolution + school branding",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/school/dependencies.py",
+        "frontend/src/config/tenant.js",
+        "frontend/src/modules/school/store/tenantStore.js"
+      ]
+    },
+    {
+      "id": "mt-import",
+      "area": "schools",
+      "title": "CSV student import + PIN sheet",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/school/csv_import.py",
+        "frontend/src/modules/school/pages/ImportStudentsPage.jsx"
+      ]
+    },
+    {
+      "id": "mt-pin-login",
+      "area": "schools",
+      "title": "Student login: roll number + PIN",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/school/student_auth.py",
+        "frontend/src/modules/school/pages/SchoolLoginPage.jsx"
+      ]
+    },
+    {
+      "id": "mt-dashboard",
+      "area": "schools",
+      "title": "Teacher dashboard: batches + weak topics",
+      "status": "done",
+      "paths": [
+        "backend/app/modules/school/reports.py",
+        "frontend/src/modules/school/pages/BatchPage.jsx",
+        "frontend/src/modules/school/pages/SchoolHomePage.jsx"
+      ]
+    },
+    {
+      "id": "mt-weekly",
+      "area": "schools",
+      "title": "Weekly summary (print / PDF, EN + MR)",
+      "status": "done",
+      "paths": [
+        "frontend/src/modules/school/pages/WeeklySummaryPage.jsx"
+      ]
+    },
+    {
+      "id": "mt-create-school",
+      "area": "schools",
+      "title": "create_school script",
+      "status": "done",
+      "paths": [
+        "scripts/create_school.py",
+        "scripts/create_school.sql"
+      ]
+    },
+    {
+      "id": "mt-demo",
+      "area": "schools",
+      "title": "Demo school in production",
+      "status": "done",
+      "notes": "demo-school with demo-admin@ / demo-teacher@example.com and 3 students. Delete before real launch."
+    },
+    {
+      "id": "mt-browser-check",
+      "area": "schools",
+      "title": "Owner walkthrough of school portal in a browser",
+      "status": "in_progress",
+      "owner": "you",
+      "priority": 2,
+      "notes": "First attempt 2026-12-12 failed: the login details weren't visible. Credentials are in the scratchpad files (see chat)."
+    },
+    {
+      "id": "mt-cleanup-demo",
+      "area": "schools",
+      "title": "Remove demo school before onboarding a real school",
+      "status": "pending",
+      "owner": "claude",
+      "priority": 3
+    },
+    {
+      "id": "mt-otp",
+      "area": "schools",
+      "title": "Parent OTP login for school students",
+      "status": "later",
+      "notes": "Needs a paid SMS provider."
+    },
+    {
+      "id": "mt-superadmin",
+      "area": "schools",
+      "title": "Super-admin panel to manage schools",
+      "status": "later"
+    },
+    {
+      "id": "mt-batch-teachers",
+      "area": "schools",
+      "title": "Restrict teachers to their own batches",
+      "status": "later"
+    }
+  ]
+}
