@@ -155,3 +155,106 @@ class WeeklySummaryResponse(BaseModel):
     weak_topics: list[WeakTopicRow]
     needs_attention: list[AttentionStudent]
     most_improved: list[ImprovedStudent]
+
+
+# ── Pilot readiness: student / staff management, batch assignments ──────────
+
+class StudentRow(BaseModel):
+    user_id: UUID
+    full_name: str
+    roll_number: str
+    std_class: int | None = None
+    batch_id: int | None = None
+    batch_name: str | None = None
+    parent_phone: str | None = None
+    is_active: bool
+    is_locked: bool = False
+    tests_taken: int = 0
+    avg_percentage: float | None = None
+    last_attempt_at: datetime | None = None
+
+
+class AddStudentRequest(BaseModel):
+    full_name: str = Field(..., min_length=1, max_length=100)
+    std_class: int
+    roll_number: str = Field(..., min_length=1, max_length=30)
+    batch: str | None = Field(None, max_length=60)
+    parent_phone: str | None = None
+
+
+class UpdateStudentRequest(BaseModel):
+    """Roll number can't change: it is part of the student's login."""
+    full_name: str | None = Field(None, min_length=1, max_length=100)
+    std_class: int | None = None
+    batch: str | None = Field(None, min_length=1, max_length=60)
+    parent_phone: str | None = None
+
+
+class StaffRow(BaseModel):
+    user_id: UUID
+    full_name: str
+    email: str | None = None
+    role: str
+    created_at: datetime | None = None
+
+
+class AddTeacherRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    full_name: str = Field(..., min_length=1, max_length=100)
+
+
+class AddTeacherResponse(BaseModel):
+    user_id: UUID
+    email: str
+    full_name: str
+    temp_password: str | None = None   # only when a new login was created; shown once
+
+
+class ExamOption(BaseModel):
+    id: int
+    paper_code: str
+    title_en: str
+    title_mr: str | None = None
+    std_class: int
+    year: int | None = None
+
+
+class AssignExamRequest(BaseModel):
+    exam_id: int
+    due_date: date | None = None
+
+
+class AssignExamResponse(BaseModel):
+    exam_id: int
+    assigned: int
+
+
+class BatchAssignmentRow(BaseModel):
+    exam_id: int
+    paper_code: str | None = None
+    title_en: str | None = None
+    title_mr: str | None = None
+    due_at: datetime | None = None
+    assigned_at: datetime | None = None
+    assigned: int
+    completed: int
+
+
+class AssignmentStudentRow(BaseModel):
+    user_id: UUID
+    full_name: str
+    roll_number: str
+    completed: bool
+    best_percentage: float | None = None
+    submitted_at: datetime | None = None
+
+
+class MyAssignmentRow(BaseModel):
+    exam_id: int
+    paper_code: str | None = None
+    title_en: str | None = None
+    title_mr: str | None = None
+    due_at: datetime | None = None
+    assigned_at: datetime | None = None
+    completed: bool
+    overdue: bool = False

@@ -9,6 +9,7 @@ import { ProgressChart } from '../components/ProgressChart'
 
 import { useParentStore } from '@/modules/parent/store/parentStore'
 import { useSearchParams } from 'react-router-dom'
+import { MyAssignmentsCard, useTenantStore } from '@/modules/school'
 
 /**
  * Shows the student's current access tier with what's included.
@@ -109,6 +110,8 @@ export const StudentDashboardPage = () => {
     const selectedChildId = useParentStore(s => s.selectedChildId)
     const [searchParams] = useSearchParams()
     const urlChildId = searchParams.get('childId')
+    // ADR-015: school students get full access, so show their teachers' tests instead of the plan card.
+    const isSchoolStudent = useTenantStore((s) => s.slug !== null) && user?.role === 'student'
 
     useEffect(() => {
         const effectiveChildId = selectedChildId || urlChildId
@@ -196,7 +199,7 @@ export const StudentDashboardPage = () => {
                         <RecentAttemptsList attempts={recent_attempts} />
                     </section>
 
-                    <AccessTierCard t={t} />
+                    {isSchoolStudent ? <MyAssignmentsCard /> : <AccessTierCard t={t} />}
 
                     <section className="block lg:hidden">
                         <ProgressChart attempts={recent_attempts} />

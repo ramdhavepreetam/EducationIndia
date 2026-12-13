@@ -5,7 +5,15 @@
 import { create } from 'zustand'
 import { schoolApi } from '../api/schoolApi'
 
-const errMsg = (e, fallback) => e?.response?.data?.error || e?.response?.data?.detail || fallback
+// ScholarPath errors arrive as {error}, FastAPI validation/HTTPExceptions as {detail}.
+export const errMsg = (e, fallback) => {
+    const body = e?.response?.data?.error ?? e?.response?.data?.detail
+    if (typeof body === 'string') return body
+    if (body?.errors?.length) return body.errors.map((x) => x.message).join(' · ')
+    if (body?.message) return body.message
+    if (Array.isArray(body) && body[0]?.msg) return body.map((x) => x.msg).join(' · ')
+    return fallback
+}
 
 export const useSchoolStore = create((set, get) => ({
     // membership: { school_id, name, slug, status, member_role } | null
@@ -17,6 +25,12 @@ export const useSchoolStore = create((set, get) => ({
     batchWeakTopics: {},        // batchId → response
     studentWeakTopics: {},      // userId  → response
     weeklySummary: null,
+    students: [],
+    staff: [],
+    batchAssignments: {},       // batchId → rows
+    assignmentProgress: {},     // `${batchId}:${examId}` → rows
+    examOptions: {},            // batchId → exams
+    myAssignments: null,
 
     isLoading: false,
     error: null,
@@ -72,10 +86,44 @@ export const useSchoolStore = create((set, get) => ({
         if (data) set({ weeklySummary: data })
     },
 
+    loadStudents: async (params = {}) => {
+        const rows = await get()._load(() => schoolApi.listStudents(params), 'Failed to load students')
+        if (rows) set({ students: rows })
+    },
+
+    loadStaff: async () => {
+        const rows = await get()._load(() => schoolApi.listStaff(), 'Failed to load teachers')
+        if (rows) set({ staff: rows })
+    },
+
+    loadBatchAssignments: async (batchId) => {
+        const rows = await get()._load(() => schoolApi.getBatchAssignments(batchId), 'Failed to load assigned tests')
+        if (rows) set((s) => ({ batchAssignments: { ...s.batchAssignments, [batchId]: rows } }))
+    },
+
+    loadAssignmentProgress: async (batchId, examId) => {
+        const rows = await get()._load(() => schoolApi.getAssignmentProgress(batchId, examId), 'Failed to load progress')
+        if (rows) set((s) => ({ assignmentProgress: { ...s.assignmentProgress, [`${batchId}:${examId}`]: rows } }))
+    },
+
+    loadExamOptions: async (batchId) => {
+        const rows = await get()._load(() => schoolApi.listExams(batchId), 'Failed to load tests')
+        if (rows) set((s) => ({ examOptions: { ...s.examOptions, [batchId]: rows } }))
+    },
+
+    loadMyAssignments: async () => {
+        try {
+            set({ myAssignments: await schoolApi.getMyAssignments() })
+        } catch {
+            set({ myAssignments: [] })
+        }
+    },
+
     clearError: () => set({ error: null }),
 
     reset: () => set({
         membership: null, membershipStatus: 'idle', batches: [], batchStudents: {},
         batchWeakTopics: {}, studentWeakTopics: {}, weeklySummary: null, isLoading: false, error: null,
+        students: [], staff: [], batchAssignments: {}, assignmentProgress: {}, examOptions: {}, myAssignments: null,
     }),
 }))

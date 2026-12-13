@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useTenantStore } from '../store/tenantStore'
 import { schoolApi } from '../api/schoolApi'
 import { downloadCsv, STUDENT_TEMPLATE_HEADER, STUDENT_TEMPLATE_ROWS } from '../utils/csv'
+import { PinSlips } from '../components/PinSlips'
 
 // ScholarPath errors arrive as {error}, FastAPI HTTPExceptions as {detail}.
 const errBody = (e) => e?.response?.data?.error ?? e?.response?.data?.detail
@@ -156,6 +157,7 @@ export function ImportStudentsPage() {
                             </button>
                         </div>
                     )}
+                    <PinSlips credentials={result.credentials} />
                     {result.failed.length > 0 && (
                         <div>
                             <h3 className="text-sm font-semibold text-red-700 mb-2">{t('school.import.failedRows')}</h3>

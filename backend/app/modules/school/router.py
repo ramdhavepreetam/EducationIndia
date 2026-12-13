@@ -27,6 +27,19 @@ from .dependencies import (
     require_school_staff,
 )
 from .schemas import (
+    AddStudentRequest,
+    AddTeacherRequest,
+    AddTeacherResponse,
+    AssignExamRequest,
+    AssignExamResponse,
+    AssignmentStudentRow,
+    BatchAssignmentRow,
+    ExamOption,
+    ImportedCredential,
+    MyAssignmentRow,
+    StaffRow,
+    StudentRow,
+    UpdateStudentRequest,
     BatchSchema,
     BatchStudentRow,
     BatchWeakTopicsResponse,
@@ -159,3 +172,147 @@ async def weekly_summary(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     return await school_service.weekly_summary(db, ctx, batch_id, week_start)
+
+
+# ── Student management ───────────────────────────────────────────────────────
+
+@router.get("/students", response_model=list[StudentRow])
+async def list_students(
+    batch_id: int | None = Query(None),
+    search: str | None = Query(None, max_length=100),
+    include_inactive: bool = Query(False),
+    ctx: SchoolContext = Depends(require_school_staff),
+    tdb: AsyncSession = Depends(get_tenant_db),
+):
+    return await school_service.list_students(
+        tdb, ctx, batch_id=batch_id, search=search, include_inactive=include_inactive,
+    )
+
+
+@router.post("/students", response_model=ImportedCredential, status_code=201)
+async def add_student(
+    body: AddStudentRequest,
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Creates one student login. The PIN is returned once and never stored."""
+    return await school_service.add_student(db, ctx, body)
+
+
+@router.patch("/students/{user_id}")
+async def update_student(
+    user_id: UUID,
+    body: UpdateStudentRequest,
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.update_student(db, ctx, user_id, body)
+
+
+@router.post("/students/{user_id}/deactivate")
+async def deactivate_student(
+    user_id: UUID,
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Blocks login and hides the student from lists; data is kept."""
+    return await school_service.set_student_active(db, ctx, user_id, False)
+
+
+@router.post("/students/{user_id}/reactivate")
+async def reactivate_student(
+    user_id: UUID,
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.set_student_active(db, ctx, user_id, True)
+
+
+# ── Staff management (school admin) ──────────────────────────────────────────
+
+@router.get("/staff", response_model=list[StaffRow])
+async def list_staff(
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.list_staff(db, ctx)
+
+
+@router.post("/staff", response_model=AddTeacherResponse, status_code=201)
+async def add_teacher(
+    body: AddTeacherRequest,
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    """Adds a teacher. A new login gets a temporary password, returned once."""
+    return await school_service.add_teacher(db, ctx, body.email, body.full_name)
+
+
+@router.delete("/staff/{user_id}")
+async def remove_teacher(
+    user_id: UUID,
+    ctx: SchoolContext = Depends(require_school_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.remove_teacher(db, ctx, user_id)
+
+
+# ── Exams + batch assignments ─────────────────────────────────────────────────
+
+@router.get("/exams", response_model=list[ExamOption])
+async def list_exams(
+    batch_id: int | None = Query(None, description="Only tests for this batch's Std"),
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.list_exams_for_batch(db, ctx, batch_id)
+
+
+@router.get("/batches/{batch_id}/assignments", response_model=list[BatchAssignmentRow])
+async def batch_assignments(
+    batch_id: int,
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_db),
+    tdb: AsyncSession = Depends(get_tenant_db),
+):
+    return await school_service.batch_assignments(db, tdb, ctx, batch_id)
+
+
+@router.post("/batches/{batch_id}/assignments", response_model=AssignExamResponse, status_code=201)
+async def assign_exam(
+    batch_id: int,
+    body: AssignExamRequest,
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.assign_exam(db, ctx, batch_id, body.exam_id, body.due_date)
+
+
+@router.get("/batches/{batch_id}/assignments/{exam_id}", response_model=list[AssignmentStudentRow])
+async def assignment_progress(
+    batch_id: int,
+    exam_id: int,
+    ctx: SchoolContext = Depends(require_school_staff),
+    tdb: AsyncSession = Depends(get_tenant_db),
+):
+    return await school_service.assignment_progress(tdb, ctx, batch_id, exam_id)
+
+
+@router.delete("/batches/{batch_id}/assignments/{exam_id}")
+async def unassign_exam(
+    batch_id: int,
+    exam_id: int,
+    ctx: SchoolContext = Depends(require_school_staff),
+    db: AsyncSession = Depends(get_db),
+):
+    return await school_service.unassign_exam(db, ctx, batch_id, exam_id)
+
+
+@router.get("/my-assignments", response_model=list[MyAssignmentRow])
+async def my_assignments(
+    ctx: SchoolContext = Depends(require_school_context("student")),
+    db: AsyncSession = Depends(get_db),
+    tdb: AsyncSession = Depends(get_tenant_db),
+):
+    """Tests a school student's teachers have assigned, with due dates."""
+    return await school_service.my_assignments(db, tdb, ctx)

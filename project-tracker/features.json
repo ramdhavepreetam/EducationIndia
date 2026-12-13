@@ -112,7 +112,7 @@
       "status": "pending",
       "owner": "you",
       "priority": 1,
-      "notes": "Free Supabase paused on 2026-12-11 and took the site down. Ping /api/catalog/boards every 5 min (not /health — it doesn't touch the DB)."
+      "notes": "Free Supabase pauses after ~1 week idle (caused the 2026-12-11 outage). Plan: Google Cloud Scheduler job every 6h → /api/catalog/boards (free tier). Auto mode blocked Claude from enabling the API; run the command from chat."
     },
     {
       "id": "custom-domain",
@@ -120,7 +120,7 @@
       "title": "Custom domain on Cloudflare (school subdomains)",
       "status": "pending",
       "owner": "you",
-      "priority": 4,
+      "priority": 8,
       "refs": [
         "docs/MULTI_TENANCY.md"
       ],
@@ -134,7 +134,10 @@
       "paths": [
         "project-tracker"
       ],
-      "notes": "Table view with Features / Up next / Change log tabs. Local: project-tracker/dashboard.html. Online: claude.ai artifact (link in chat). Not committed to git yet."
+      "notes": "Table view with Features / Up next / Change log tabs. Merged in PR #5. Local: project-tracker/dashboard.html; online copy on claude.ai.",
+      "refs": [
+        "PR #5"
+      ]
     },
     {
       "id": "hindi",
@@ -440,7 +443,68 @@
       "title": "Remove demo school before onboarding a real school",
       "status": "pending",
       "owner": "claude",
-      "priority": 3
+      "priority": 9
+    },
+    {
+      "id": "pr-students",
+      "area": "schools",
+      "title": "Manage students in the portal (add, edit, deactivate)",
+      "status": "in_progress",
+      "owner": "claude",
+      "priority": 2,
+      "notes": "Built and tested (unit + RLS on prod, rolled back). Waiting for merge, deploy and a production check.",
+      "paths": [
+        "frontend/src/modules/school/pages/StudentsPage.jsx"
+      ],
+      "refs": [
+        "PR #6"
+      ]
+    },
+    {
+      "id": "pr-teachers",
+      "area": "schools",
+      "title": "Manage teachers in the portal (add, remove)",
+      "status": "in_progress",
+      "owner": "claude",
+      "priority": 3,
+      "notes": "Built and tested (unit + RLS on prod, rolled back). Waiting for merge, deploy and a production check.",
+      "paths": [
+        "frontend/src/modules/school/pages/StaffPage.jsx"
+      ],
+      "refs": [
+        "PR #6"
+      ]
+    },
+    {
+      "id": "pr-assign",
+      "area": "schools",
+      "title": "Assign an exam to a whole batch",
+      "status": "in_progress",
+      "owner": "claude",
+      "priority": 4,
+      "notes": "Built and tested (unit + RLS on prod, rolled back). Waiting for merge, deploy and a production check.",
+      "paths": [
+        "frontend/src/modules/school/components/AssignedTestsPanel.jsx",
+        "frontend/src/modules/school/components/MyAssignmentsCard.jsx"
+      ],
+      "refs": [
+        "PR #6"
+      ]
+    },
+    {
+      "id": "pr-slips",
+      "area": "schools",
+      "title": "Printable PIN login slips",
+      "status": "in_progress",
+      "owner": "claude",
+      "priority": 5,
+      "notes": "Built and tested (unit + RLS on prod, rolled back). Waiting for merge, deploy and a production check.",
+      "paths": [
+        "frontend/src/modules/school/components/PinSlips.jsx"
+      ],
+      "refs": [
+        "PR #6"
+      ]
     },
     {
       "id": "mt-otp",

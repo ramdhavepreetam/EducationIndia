@@ -115,12 +115,16 @@ export default function AppLayout() {
                 { to: '/school', label: t('school.nav.batches'), icon: DashboardIcon },
             ],
         },
-        ...(schoolRole === 'school_admin' ? [{
+        {
             label: t('school.nav.students'),
             items: [
-                { to: '/school/students/import', label: t('school.nav.importStudents'), icon: ProfileIcon },
+                { to: '/school/students', label: t('school.nav.manageStudents'), icon: ProfileIcon },
+                ...(schoolRole === 'school_admin' ? [
+                    { to: '/school/students/import', label: t('school.nav.importStudents'), icon: ExamsIcon },
+                    { to: '/school/staff', label: t('school.nav.staff'), icon: SettingsIcon },
+                ] : []),
             ],
-        }] : []),
+        },
         {
             label: t('school.nav.account'),
             items: [
@@ -172,7 +176,7 @@ export default function AppLayout() {
                                             <NavLink
                                                 key={item.to}
                                                 to={item.to}
-                                                end={item.to === '/admin' || item.to === '/teacher' || item.to === '/school'}
+                                                end={['/admin', '/teacher', '/school', '/school/students'].includes(item.to)}
                                                 onClick={closeMobileMenu}
                                                 className={({ isActive }) =>
                                                     `flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${isActive

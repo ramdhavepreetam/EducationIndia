@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useSchoolStore } from '../store/schoolStore'
 import { schoolApi } from '../api/schoolApi'
 import { TopicAccuracyList } from '../components/TopicAccuracyList'
+import { AssignedTestsPanel } from '../components/AssignedTestsPanel'
 
 function fmtDate(iso, lang) {
     if (!iso) return null
@@ -80,6 +81,7 @@ export function BatchPage() {
             <div role="tablist" className="flex gap-1 p-1 rounded-xl bg-white border border-surface-100 w-fit">
                 {tabBtn('students', t('school.batch.studentsTab'))}
                 {tabBtn('weak', t('school.batch.weakTopicsTab'))}
+                {tabBtn('assigned', t('school.assign.tab'))}
             </div>
 
             {tab === 'students' && (
@@ -143,6 +145,8 @@ export function BatchPage() {
                     )}
                 </section>
             )}
+
+            {tab === 'assigned' && <AssignedTestsPanel batchId={id} />}
 
             {tab === 'weak' && (
                 <section className="bg-white rounded-2xl border border-surface-100 p-6">

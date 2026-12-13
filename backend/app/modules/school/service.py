@@ -2,18 +2,21 @@
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import logging
-from datetime import date, timedelta
+import secrets
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.shared.exceptions import NotFound, Unauthorized
+from app.shared.exceptions import BadRequest, Conflict, NotFound, Unauthorized
 
-from .csv_import import ParsedRow, parse_students_csv
+from .csv_import import ParsedRow, normalize_phone, parse_std, parse_students_csv
 from .dependencies import SchoolContext
-from .reports import build_weekly_summary, week_bounds
+from .reports import IST, build_weekly_summary, week_bounds
 from .repository import school_repository
 from .student_auth import (
     LOCKOUT_MINUTES,
@@ -269,6 +272,181 @@ class SchoolService:
             "weak_topics": self._topics(topics),
             **build_weekly_summary(stats),
         }
+
+    # ── Student management ───────────────────────────────────────────────────
+
+    async def list_students(self, tdb: AsyncSession, ctx: SchoolContext, *, batch_id=None,
+                            search=None, include_inactive=False) -> list[dict]:
+        rows = await school_repository.list_students(
+            tdb, ctx.school_id, batch_id=batch_id, search=search, include_inactive=include_inactive,
+        )
+        for r in rows:
+            r["avg_percentage"] = None if r["avg_percentage"] is None else round(float(r["avg_percentage"]), 1)
+        return rows
+
+    async def add_student(self, db: AsyncSession, ctx: SchoolContext, req) -> dict:
+        """One student, validated exactly like a one-row CSV import."""
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["name", "std", "roll_number", "batch", "parent_phone"])
+        w.writerow([req.full_name, req.std_class, req.roll_number, req.batch or "", req.parent_phone or ""])
+        out = await self.commit_import(db, ctx, buf.getvalue().encode("utf-8"))
+        if not out["credentials"]:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail={"message": "Could not create the student", "errors": out["failed"]})
+        return out["credentials"][0]
+
+    async def update_student(self, db: AsyncSession, ctx: SchoolContext, user_id: UUID, req) -> dict:
+        student = await school_repository.get_student_detail(db, ctx.school_id, user_id)
+        if student is None:
+            raise NotFound("Student not found")
+        fields = req.model_dump(exclude_unset=True)
+
+        std = student["std_class"]
+        if "std_class" in fields and fields["std_class"] is not None:
+            std = parse_std(str(fields["std_class"]))
+            if std is None:
+                raise BadRequest("Std must be 5 or 8")
+
+        batch_id = None
+        if fields.get("batch"):
+            name = " ".join(fields["batch"].split())
+            existing = (await school_repository.get_batches_by_name(db, ctx.school_id)).get(name.lower())
+            if existing and existing["std_class"] != std:
+                raise BadRequest(f"Batch '{existing['name']}' is Std {existing['std_class']}, not Std {std}")
+            batch_id = existing["id"] if existing else await school_repository.create_batch(db, ctx.school_id, name, std)
+        elif "std_class" in fields and std != student["std_class"] and student["batch_id"] is not None:
+            raise BadRequest("Changing Std also needs a batch for that Std")
+
+        phone, set_phone = None, "parent_phone" in fields
+        if set_phone and fields["parent_phone"]:
+            phone = normalize_phone(fields["parent_phone"])
+            if phone is None:
+                raise BadRequest("Parent phone must be a 10-digit mobile number")
+
+        await school_repository.update_student(
+            db, ctx.school_id, user_id,
+            full_name=" ".join(fields["full_name"].split()) if fields.get("full_name") else None,
+            std_class=std if "std_class" in fields else None,
+            batch_id=batch_id, parent_phone=phone, set_phone=set_phone,
+        )
+        await db.commit()
+        return await school_repository.get_student_detail(db, ctx.school_id, user_id)
+
+    async def set_student_active(self, db: AsyncSession, ctx: SchoolContext, user_id: UUID, active: bool) -> dict:
+        if await school_repository.get_school_student(db, ctx.school_id, user_id) is None:
+            raise NotFound("Student not found")
+        await school_repository.set_student_active(db, ctx.school_id, user_id, active)
+        if active:
+            await school_repository.reset_login_state(db, user_id)
+        await db.commit()
+        return {"user_id": user_id, "is_active": active}
+
+    # ── Staff management ─────────────────────────────────────────────────────
+
+    async def list_staff(self, db: AsyncSession, ctx: SchoolContext) -> list[dict]:
+        return await school_repository.list_members(db, ctx.school_id)
+
+    async def add_teacher(self, db: AsyncSession, ctx: SchoolContext, email: str, full_name: str) -> dict:
+        email = email.strip().lower()
+        full_name = " ".join(full_name.split())
+        existing = await school_repository.find_user_by_email(db, email)
+        temp_password = None
+        if existing:
+            if existing["member_school_id"] is not None:
+                raise Conflict("This person is already staff at a school")
+            if existing["role"] not in (None, "teacher"):
+                raise Conflict("This email already has a ScholarPath account of another type "
+                               "(parent, student or admin). Use a different email for school staff.")
+            user_id = existing["id"]
+        else:
+            temp_password = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789")
+                                    for _ in range(12))
+            user_id = await student_auth.create_user(email, temp_password, full_name)
+        try:
+            await school_repository.add_member(db, ctx.school_id, user_id, full_name, "teacher")
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            if temp_password:
+                try:
+                    await student_auth.delete_user(user_id)
+                except Exception:   # noqa: BLE001
+                    log.error("add_teacher: orphan auth user %s", user_id)
+            raise
+        return {"user_id": user_id, "email": email, "full_name": full_name, "temp_password": temp_password}
+
+    async def remove_teacher(self, db: AsyncSession, ctx: SchoolContext, user_id: UUID) -> dict:
+        if user_id == ctx.user_id:
+            raise BadRequest("You can't remove yourself")
+        if not await school_repository.remove_teacher(db, ctx.school_id, user_id):
+            raise NotFound("Teacher not found (school admins can't be removed here)")
+        await db.commit()
+        return {"user_id": user_id, "removed": True}
+
+    # ── Exams + batch assignments ────────────────────────────────────────────
+
+    @staticmethod
+    def _due_at(due_date: date | None):
+        return None if due_date is None else datetime.combine(due_date, time(23, 59, 59), tzinfo=IST)
+
+    async def list_exams_for_batch(self, db: AsyncSession, ctx: SchoolContext, batch_id: int | None) -> list[dict]:
+        std = None
+        if batch_id is not None:
+            std = (await self._batch_or_404(db, ctx, batch_id))["std_class"]
+        return await school_repository.list_active_exams(db, std)
+
+    async def assign_exam(self, db: AsyncSession, ctx: SchoolContext, batch_id: int, exam_id: int,
+                          due_date: date | None) -> dict:
+        batch = await self._batch_or_404(db, ctx, batch_id)
+        exams = {e["id"]: e for e in await school_repository.list_active_exams(db, batch["std_class"])}
+        if exam_id not in exams:
+            raise BadRequest(f"That test isn't available for Std {batch['std_class']}")
+        if due_date is not None and due_date < datetime.now(IST).date():
+            raise BadRequest("Due date is in the past")
+        n = await school_repository.assign_exam_to_batch(
+            db, ctx.school_id, batch_id, exam_id, ctx.user_id, self._due_at(due_date),
+        )
+        if n == 0:
+            raise BadRequest("This batch has no active students")
+        await db.commit()
+        return {"exam_id": exam_id, "assigned": n}
+
+    async def unassign_exam(self, db: AsyncSession, ctx: SchoolContext, batch_id: int, exam_id: int) -> dict:
+        await self._batch_or_404(db, ctx, batch_id)
+        n = await school_repository.unassign_exam_from_batch(db, ctx.school_id, batch_id, exam_id)
+        if n == 0:
+            raise NotFound("That test isn't assigned to this batch")
+        await db.commit()
+        return {"exam_id": exam_id, "removed": n}
+
+    async def _with_exam_titles(self, db: AsyncSession, rows: list[dict]) -> list[dict]:
+        exams = await school_repository.get_exams_by_ids(db, sorted({r["exam_id"] for r in rows}))
+        for r in rows:
+            e = exams.get(r["exam_id"], {})
+            r.update(paper_code=e.get("paper_code"), title_en=e.get("title_en"), title_mr=e.get("title_mr"))
+        return rows
+
+    async def batch_assignments(self, db: AsyncSession, tdb: AsyncSession, ctx: SchoolContext, batch_id: int) -> list[dict]:
+        await self._batch_or_404(tdb, ctx, batch_id)
+        rows = await school_repository.batch_assignments(tdb, ctx.school_id, batch_id)
+        return await self._with_exam_titles(db, rows)
+
+    async def assignment_progress(self, tdb: AsyncSession, ctx: SchoolContext, batch_id: int, exam_id: int) -> list[dict]:
+        await self._batch_or_404(tdb, ctx, batch_id)
+        rows = await school_repository.assignment_progress(tdb, ctx.school_id, batch_id, exam_id)
+        if not rows:
+            raise NotFound("That test isn't assigned to this batch")
+        return [{**r, "completed": r["submitted_at"] is not None,
+                 "best_percentage": None if r["best_percentage"] is None else round(float(r["best_percentage"]), 1)}
+                for r in rows]
+
+    async def my_assignments(self, db: AsyncSession, tdb: AsyncSession, ctx: SchoolContext) -> list[dict]:
+        rows = await school_repository.my_assignments(tdb, ctx.school_id, ctx.user_id)
+        now = datetime.now(IST)
+        for r in rows:
+            r["overdue"] = (not r["completed"]) and r["due_at"] is not None and r["due_at"] < now
+        return await self._with_exam_titles(db, rows)
 
 
 school_service = SchoolService()
