@@ -426,7 +426,7 @@
       "area": "schools",
       "title": "Demo school in production",
       "status": "done",
-      "notes": "demo-school with demo-admin@ / demo-teacher@example.com and 3 students. Delete before real launch."
+      "notes": "demo-school: demo-admin@ / demo-teacher@example.com, 4 students (101, 102, 201, 103), test 501 assigned to 5-A. Leftover unattached login demo-teacher2@example.com from testing. Delete all before real launch."
     },
     {
       "id": "mt-browser-check",
@@ -435,7 +435,7 @@
       "status": "in_progress",
       "owner": "you",
       "priority": 2,
-      "notes": "First attempt 2026-12-12 failed: the login details weren't visible. Credentials are in the scratchpad files (see chat)."
+      "notes": "Try https://scholarpath-app.web.app/?school=demo-school: staff and student logins are in the scratchpad files (see chat). New since 2026-12-12: Students, Teachers, Assigned tests, PIN slips."
     },
     {
       "id": "mt-cleanup-demo",
@@ -449,10 +449,8 @@
       "id": "pr-students",
       "area": "schools",
       "title": "Manage students in the portal (add, edit, deactivate)",
-      "status": "in_progress",
-      "owner": "claude",
-      "priority": 2,
-      "notes": "Built and tested (unit + RLS on prod, rolled back). Waiting for merge, deploy and a production check.",
+      "status": "done",
+      "notes": "Live 2026-12-12. Admins add one student, edit name/Std/batch/phone, deactivate/reactivate, reset PIN. Roll number is fixed (part of the login).",
       "paths": [
         "frontend/src/modules/school/pages/StudentsPage.jsx"
       ],
@@ -464,10 +462,8 @@
       "id": "pr-teachers",
       "area": "schools",
       "title": "Manage teachers in the portal (add, remove)",
-      "status": "in_progress",
-      "owner": "claude",
-      "priority": 3,
-      "notes": "Built and tested (unit + RLS on prod, rolled back). Waiting for merge, deploy and a production check.",
+      "status": "done",
+      "notes": "Live 2026-12-12. Admins add a teacher by email (temp password shown once) and remove teachers. Parent/student emails are refused.",
       "paths": [
         "frontend/src/modules/school/pages/StaffPage.jsx"
       ],
@@ -479,10 +475,8 @@
       "id": "pr-assign",
       "area": "schools",
       "title": "Assign an exam to a whole batch",
-      "status": "in_progress",
-      "owner": "claude",
-      "priority": 4,
-      "notes": "Built and tested (unit + RLS on prod, rolled back). Waiting for merge, deploy and a production check.",
+      "status": "done",
+      "notes": "Live 2026-12-12. Assign a test to a batch with a due date; completion per student; 'From your teacher' card for students. Students added to a batch later need the test re-assigned.",
       "paths": [
         "frontend/src/modules/school/components/AssignedTestsPanel.jsx",
         "frontend/src/modules/school/components/MyAssignmentsCard.jsx"
@@ -495,10 +489,8 @@
       "id": "pr-slips",
       "area": "schools",
       "title": "Printable PIN login slips",
-      "status": "in_progress",
-      "owner": "claude",
-      "priority": 5,
-      "notes": "Built and tested (unit + RLS on prod, rolled back). Waiting for merge, deploy and a production check.",
+      "status": "done",
+      "notes": "Live 2026-12-12. Printable cut-out slips after CSV import, single add, or PIN reset.",
       "paths": [
         "frontend/src/modules/school/components/PinSlips.jsx"
       ],

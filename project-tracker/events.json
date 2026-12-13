@@ -3,6 +3,39 @@
   "events": [
     {
       "date": "2026-12-12",
+      "type": "milestone",
+      "title": "PR #6 merged: school pilot readiness",
+      "features": [
+        "pr-students",
+        "pr-teachers",
+        "pr-assign",
+        "pr-slips"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "deploy",
+      "title": "Backend revision 00027-vhv + frontend deployed with student/teacher management, batch tests, PIN slips",
+      "features": [
+        "deploy-backend",
+        "deploy-frontend",
+        "pr-students",
+        "pr-teachers",
+        "pr-assign",
+        "pr-slips"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "type": "data",
+      "title": "Production check on demo-school: 26/26 passed (added student 103, assigned test 501 to 5-A, added + removed demo-teacher2)",
+      "features": [
+        "mt-demo",
+        "pr-assign"
+      ]
+    },
+    {
+      "date": "2026-12-12",
       "type": "decision",
       "title": "Next phase: school pilot readiness (manage students & teachers, batch exam assignment, PIN slips)",
       "features": [
