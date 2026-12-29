@@ -4,15 +4,12 @@
  * ADR-010 rules implemented here:
  *   - Request interceptor: attach JWT from authStore (getState() — not a hook)
  *   - Request interceptor: attach X-Language header for bilingual responses (ADR-003)
- *   - Response interceptor: 401 → auto logout + redirect to /login
- *
- * NOTE: This file imports useAuthStore which in turn imports authApi which
- * imports this file — a circular dependency. This is safe because all
- * cross-references are inside interceptor functions (called at runtime,
- * not at module init time). ES modules resolve circular deps lazily.
+ *   - Response interceptor: 401 → attempt one silent Supabase token refresh + retry;
+ *     if still unauthorized, await clean logout + redirect to /login.
  */
 import axios from 'axios'
 import { resolveTenantSlug } from '@/config/tenant'
+import { supabase } from '@/config/supabaseClient'
 
 // Lazily imported inside interceptors to avoid circular init issues
 let _authStore = null
@@ -57,18 +54,57 @@ apiClient.interceptors.request.use(async (config) => {
 
 // ── Response interceptor ───────────────────────────────────────────────────
 let _loggingOut = false
+let _refreshPromise = null
+
+async function tryRefreshSession() {
+  if (_refreshPromise) return _refreshPromise
+  _refreshPromise = (async () => {
+    try {
+      const { data, error } = await supabase.auth.refreshSession()
+      if (error || !data?.session?.access_token) return null
+      const store = await getAuthStore()
+      store.setState({ token: data.session.access_token })
+      return data.session.access_token
+    } catch {
+      return null
+    } finally {
+      _refreshPromise = null
+    }
+  })()
+  return _refreshPromise
+}
 
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    // 401 → session expired or token tampered — force logout once
+    const originalConfig = error.config
+
+    // 401 → try silent token refresh once before forcing logout
+    // (protects 90-minute exams when 60-minute JWTs expire on sleeping mobile tabs).
     // skipAuthRedirect: credential checks (school PIN login) where 401 means
     // "wrong PIN", not "session expired".
-    if (error.response?.status === 401 && !_loggingOut && !error.config?.skipAuthRedirect) {
-      _loggingOut = true
-      const store = await getAuthStore()
-      store.getState().logout()         // clears store + Supabase session
-      window.location.href = '/login'  // hard redirect, clears React state
+    if (error.response?.status === 401 && !originalConfig?.skipAuthRedirect) {
+      if (originalConfig && !originalConfig._retried) {
+        originalConfig._retried = true
+        const freshToken = await tryRefreshSession()
+        if (freshToken) {
+          originalConfig.headers = {
+            ...(originalConfig.headers || {}),
+            Authorization: `Bearer ${freshToken}`,
+          }
+          return apiClient(originalConfig)
+        }
+      }
+
+      if (!_loggingOut) {
+        _loggingOut = true
+        try {
+          const store = await getAuthStore()
+          await store.getState().logout() // await signOut so localStorage clears before reload
+        } finally {
+          window.location.href = '/login'
+        }
+      }
     }
     return Promise.reject(error)
   }

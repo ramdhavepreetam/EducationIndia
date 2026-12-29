@@ -1,7 +1,9 @@
 /** Tiny CSV helpers for templates and credential downloads (no dependency). */
 
 function escapeCell(v) {
-    const s = v == null ? '' : String(v)
+    let s = v == null ? '' : String(v)
+    // Neutralize CSV formula injection in spreadsheet apps (Excel/Calc/Sheets).
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

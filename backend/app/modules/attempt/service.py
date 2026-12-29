@@ -106,7 +106,9 @@ class AttemptService:
 
         # 5. Validate assignment if provided
         if request.assignment_id is not None:
-            await self._validate_assignment(db, request.assignment_id, effective_student_id)
+            await self._validate_assignment(
+                db, request.assignment_id, effective_student_id, request.exam_id
+            )
 
         # 6. Create attempt — set student_id for direct flow so DB trigger fires
         attempt_number = await attempt_repository.get_attempt_number(
@@ -168,7 +170,9 @@ class AttemptService:
             db,
             attempt_id=attempt_id,
             question_id=request.question_id,
-            question_no=await self._get_question_no(db, request.question_id),
+            question_no=await self._get_question_no(
+                db, request.question_id, attempt.exam_id
+            ),
             selected_option=request.selected_option,
             selected_options=request.selected_options,
             is_marked_review=request.is_marked_review,
@@ -424,16 +428,27 @@ class AttemptService:
         if remaining < 0:
             raise BadRequest("Exam timer has expired. Your attempt has been saved.")
 
-    async def _get_question_no(self, db, question_id: int) -> int:
-        """Fetch question_no for a question_id (needed for response row)."""
+    async def _get_question_no(
+        self, db, question_id: int, exam_id: int | None = None
+    ) -> int:
+        """Fetch question_no for a question_id and verify it belongs to this attempt's exam."""
         from sqlalchemy import text
-        result = await db.execute(
-            text("SELECT question_no FROM questions WHERE id = :qid"),
-            {"qid": question_id},
-        )
+        if exam_id is not None:
+            result = await db.execute(
+                text(
+                    "SELECT question_no FROM questions "
+                    "WHERE id = :qid AND exam_id = :eid"
+                ),
+                {"qid": question_id, "eid": exam_id},
+            )
+        else:
+            result = await db.execute(
+                text("SELECT question_no FROM questions WHERE id = :qid"),
+                {"qid": question_id},
+            )
         row = result.fetchone()
         if row is None:
-            raise NotFound(f"Question {question_id} not found")
+            raise NotFound(f"Question {question_id} not found for this exam")
         return row[0]
 
     async def _load_questions_with_answers(self, db, exam_id: int) -> list:
@@ -464,13 +479,13 @@ class AttemptService:
         ]
 
     async def _validate_assignment(
-        self, db, assignment_id: int, student_id: UUID
+        self, db, assignment_id: int, student_id: UUID, exam_id: int | None = None
     ) -> None:
-        """Validate exam assignment: exists, belongs to student, not exhausted."""
+        """Validate exam assignment: exists, belongs to student & exam, active, in window, not exhausted."""
         from sqlalchemy import text
         result = await db.execute(
             text(
-                "SELECT is_active, max_attempts, attempts_used, valid_until "
+                "SELECT exam_id, is_active, max_attempts, attempts_used, valid_from, valid_until "
                 "FROM exam_assignments WHERE id = :aid AND student_id = :sid"
             ),
             {"aid": assignment_id, "sid": str(student_id)},
@@ -478,14 +493,19 @@ class AttemptService:
         row = result.fetchone()
         if row is None:
             raise NotFound(f"Assignment {assignment_id} not found for this student")
-        is_active, max_attempts, attempts_used, valid_until = row
+        assigned_exam_id, is_active, max_attempts, attempts_used, valid_from, valid_until = row
+        if exam_id is not None and assigned_exam_id != exam_id:
+            raise Forbidden("This assignment does not belong to the requested exam")
         if not is_active:
             raise Forbidden("This assignment is no longer active")
         if attempts_used >= max_attempts:
             raise Forbidden(
                 f"Maximum attempts reached ({attempts_used}/{max_attempts})"
             )
-        if valid_until and valid_until < datetime.now(timezone.utc):
+        now = datetime.now(timezone.utc)
+        if valid_from and valid_from > now:
+            raise Forbidden("This assignment is not open yet")
+        if valid_until and valid_until < now:
             raise Forbidden("This assignment has expired")
 
 

@@ -193,6 +193,12 @@ def test_guard_blocks_b2c_parent_on_school_portal(patched):
     assert r.status_code == 403
 
 
+def test_guard_blocks_inactive_school_on_shared_endpoint(patched):
+    c = _client(_identity(role="student"), _membership(slug="school-a", role="student", status="inactive"), patched)
+    r = c.get("/shared", headers={**AUTH, "X-Tenant-Slug": "school-a"})
+    assert r.status_code == 403
+
+
 def test_guard_noop_on_root_domain_for_b2c(patched):
     c = _client(_identity(role="parent"), None, patched)
     r = c.get("/shared", headers={**AUTH, "Origin": "https://scholarpath.in"})

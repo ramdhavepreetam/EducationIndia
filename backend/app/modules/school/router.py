@@ -4,18 +4,17 @@ School module routers (ADR-015).
 public_router → /api/schools   (no auth: branding, student login)
 router        → /api/school    (school-scoped: tenant must match caller's school)
 """
-from __future__ import annotations
-
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.modules.auth.dependencies import UserIdentity, verify_token
 
 from app.shared.exceptions import BadRequest
+from app.shared.rate_limit import limiter
 
 from .csv_import import MAX_BYTES
 from .dependencies import (
@@ -77,7 +76,13 @@ async def get_my_portal(
 
 
 @public_router.post("/{slug}/student-login", response_model=StudentLoginResponse)
-async def student_login(slug: str, body: StudentLoginRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def student_login(
+    request: Request,
+    slug: str,
+    body: StudentLoginRequest,
+    db: AsyncSession = Depends(get_db),
+):
     """School code (the portal slug) + roll number + PIN → Supabase session.
     The frontend hands the tokens to supabase.auth.setSession()."""
     return await school_service.student_login(db, normalize_slug(slug) or "", body.roll_number, body.pin)

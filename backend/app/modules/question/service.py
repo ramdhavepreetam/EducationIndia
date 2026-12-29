@@ -167,6 +167,11 @@ class QuestionService:
         if question is None:
             raise NotFound(f"Question {question_id} not found")
 
+        # Prevent cross-exam answer-key IDOR: a submitted attempt for exam A
+        # must never unlock review answers for a question belonging to exam B.
+        if question.exam_id != attempt.get("exam_id"):
+            raise Forbidden("This question does not belong to the submitted attempt's exam")
+
         return question
 
     # ── Admin operations ──────────────────────────────────────────────────────

@@ -28,5 +28,5 @@ ENV PORT=8080
 EXPOSE 8080
 
 # Start the FastAPI server
-# Cloud Run injects $PORT automatically
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]
+# Cloud Run injects $PORT automatically and terminates TLS behind Google Front End
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers --forwarded-allow-ips='*'"]

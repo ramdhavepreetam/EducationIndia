@@ -2,44 +2,34 @@ import os
 import re
 from contextlib import asynccontextmanager
 
-import httpx
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from app.config import settings
 from app.database import engine
-from app.modules.auth.dependencies import set_jwks_keys
+from app.modules.auth.dependencies import refresh_jwks_keys, set_jwks_keys
 from app.modules.school.dependencies import tenant_guard
 from app.shared.exceptions import (
     ScholarPathException,
     generic_exception_handler,
     scholarpath_exception_handler,
 )
-
-# Global rate limiter instance — imported by routers that need it.
-# Keyed by client IP address. Uses in-memory store (suitable for single-process Render deploy).
-limiter = Limiter(key_func=get_remote_address)
+from app.shared.rate_limit import limiter
 
 # ── Lifespan ──────────────────────────────────────────────────────────────────
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Fetch Supabase JWKS on startup so verify_token can validate ES256 tokens.
-    # New Supabase projects sign user JWTs with ES256 (elliptic curve), not HS256.
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.get(
-                f"{settings.SUPABASE_URL}/auth/v1/.well-known/jwks.json"
-            )
-            keys = resp.json().get("keys", [])
-            set_jwks_keys(keys)
-            print(f"[startup] Loaded {len(keys)} Supabase JWKS key(s)")
-    except Exception as e:
-        print(f"[startup] WARNING: Could not fetch JWKS: {e} — ES256 tokens will fail")
+    # If startup fetch fails transiently, verify_token also refreshes lazily.
+    keys = await refresh_jwks_keys(force=True)
+    if keys:
+        print(f"[startup] Loaded {len(keys)} Supabase JWKS key(s)")
+    else:
+        print("[startup] WARNING: Could not fetch JWKS at startup — will retry lazily on ES256 request")
 
     yield
 

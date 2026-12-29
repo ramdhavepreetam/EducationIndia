@@ -31,7 +31,7 @@ class AnalysisService:
         query = text("""
             SELECT q.id, q.question_no, q.correct_option, q.correct_options, q.marks,
                    q.topic_id, t.name_en as topic_name_en, t.name_mr as topic_name_mr,
-                   q.section_id, s.section_label, s.subject_en, q.is_multi_select,
+                   q.section_id, s.section_label, s.subject_en, s.subject_mr, q.is_multi_select,
                    COALESCE(q.is_cancelled, false) AS is_cancelled
             FROM questions q
             JOIN topics t ON q.topic_id = t.id
@@ -63,6 +63,7 @@ class AnalysisService:
                 section_id=qd.section_id,
                 section_label=qd.section_label,
                 subject_en=qd.subject_en,
+                subject_mr=qd.subject_mr,
                 marks=qd.marks,
                 time_taken_seconds=r.time_taken_seconds
             ))
@@ -86,6 +87,7 @@ class AnalysisService:
                     section_id=qd.section_id,
                     section_label=qd.section_label,
                     subject_en=qd.subject_en,
+                    subject_mr=qd.subject_mr,
                     marks=qd.marks,
                     time_taken_seconds=None
                 ))
@@ -136,17 +138,19 @@ class AnalysisService:
         elif role not in ("exam_admin", "super_admin"):
             raise Forbidden("Not authorized to view this report")
 
-        # Access control gate (ADR-014)
+        # Access control gate (ADR-014 + ADR-015):
+        # Gate both parents and direct B2C students; school students pass via
+        # ctx.school_access=True, and exam_admin/super_admin bypass.
         from app.shared.access_control import get_access_context, can_see_full_analysis
-        ctx = await get_access_context(user_id, db) if role == "parent" else None
 
-        has_full_access = (
-            role != "parent"
-            or ctx is None
-            or await can_see_full_analysis(ctx, attempt.exam_id, db)
-        )
+        if role in ("parent", "student"):
+            ctx = await get_access_context(user_id, db)
+            has_full_access = await can_see_full_analysis(ctx, attempt.exam_id, db)
+        else:
+            ctx = None
+            has_full_access = True
 
-        if role == "parent" and ctx is not None and not has_full_access:
+        if role in ("parent", "student") and not has_full_access:
             return ReportFreeSchema(
                 attempt_id=str(attempt.id),
                 exam_id=attempt.exam_id,

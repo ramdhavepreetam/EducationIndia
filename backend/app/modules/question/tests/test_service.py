@@ -156,8 +156,10 @@ class TestGetQuestionForReview:
         repo.get_attempt_status.return_value = {
             "status": "submitted",
             "student_id": str(self.STUDENT_ID),
+            "exam_id": 1,
         }
         review = MagicMock(spec=QuestionReviewSchema)
+        review.exam_id = 1
         repo.fetch_by_id_for_review.return_value = review
 
         result = await svc.get_question_for_review(

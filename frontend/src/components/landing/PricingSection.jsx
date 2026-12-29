@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { Check, Zap } from 'lucide-react'
@@ -6,95 +5,76 @@ import FadeInSection from './FadeInSection'
 
 const PLANS = [
   {
-    name: 'Free',
-    price: { monthly: 0, yearly: 0 },
+    name: 'Free Starter',
+    priceLabel: '₹0',
+    periodLabel: 'forever',
+    subtitle: 'Try the real exam interface before upgrading',
     badge: null,
     features: [
-      '1 exam category',
-      '5 mock tests / month',
-      'Basic performance report',
-      'Mobile app access',
+      'Free MSCE practice paper (up to 3 attempts)',
+      'Timed 90-minute exam experience with question palette',
+      'Instant score, percentage & grade summary',
+      'English & Marathi bilingual interface',
+      'Parent account with up to 2 child profiles',
     ],
     cta: 'Get Started Free',
     ctaTo: '/register',
     highlight: false,
-    color: '#64748B',
   },
   {
-    name: 'Scholar',
-    price: { monthly: 299, yearly: 239 },
+    name: 'Season Pass',
+    priceLabel: 'One-Time Pass',
+    periodLabel: 'per exam season',
+    subtitle: 'Full access for your family — no recurring auto-debit',
     badge: 'Most Popular',
     features: [
-      '3 exam categories',
-      'Unlimited mock tests',
-      'Full analytics + wrong answer review',
-      'Parent dashboard (school exams)',
-      'Content in English & Marathi',
-      'Priority email support',
+      'All published MSCE past papers & mock tests (Std 5 & 8)',
+      'Unlimited practice attempts during the pass validity',
+      'Full topic-wise breakdown & time analysis',
+      'Complete wrong-answer review with explanations',
+      'Downloadable PDF report cards for parents',
+      'Covers up to 2 child profiles under one parent login',
     ],
-    cta: 'Start 7-Day Free Trial',
+    cta: 'View Plans & Upgrade',
     ctaTo: '/register',
     highlight: true,
-    color: '#FF6B35',
   },
   {
-    name: 'Pro',
-    price: { monthly: 599, yearly: 479 },
+    name: 'Schools & Coaching',
+    priceLabel: 'Custom Pilot',
+    periodLabel: 'per batch / school',
+    subtitle: 'Branded school portal for classrooms & scholarship batches',
     badge: null,
     features: [
-      'All exam categories (current + upcoming)',
-      'Unlimited everything',
-      'Priority support (chat + email)',
-      'Early access to new exams',
-      'Up to 5 child profiles',
-      'Downloadable tests (offline)',
+      'Branded school subdomain with your logo & colors',
+      'Bulk CSV student onboarding & printable roll+PIN slips',
+      'Assign papers to entire batches & track completion',
+      'Class-wide weak-topic analytics for teachers',
+      'Printable weekly progress summaries (EN & Marathi)',
     ],
-    cta: 'Go Pro',
+    cta: 'Start a School Pilot',
     ctaTo: '/register',
     highlight: false,
-    color: '#1B3A6B',
   },
 ]
 
 export default function PricingSection() {
-  const [yearly, setYearly] = useState(false)
-
   return (
     <section id="pricing" className="py-20 lg:py-28" style={{ background: '#F8FAFC' }}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <FadeInSection className="text-center mb-10">
-          <div className="inline-block text-sm font-semibold px-4 py-1.5 rounded-full mb-4"
-               style={{ background: '#EEF2FF', color: '#1B3A6B' }}>
+        <FadeInSection className="text-center mb-12">
+          <div
+            className="inline-block text-sm font-semibold px-4 py-1.5 rounded-full mb-4"
+            style={{ background: '#EEF2FF', color: '#1B3A6B' }}
+          >
             Pricing
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold mb-4" style={{ color: '#1B3A6B' }}>
-            Simple Pricing. No Surprises.
+            Simple, Honest Access. No Hidden Renewals.
           </h2>
-          <p className="text-gray-500 text-lg mb-8">
-            All plans include a 7-day free trial. Cancel anytime.
+          <p className="text-gray-500 text-lg max-w-2xl mx-auto">
+            Start with our free sample exam. Upgrade with a one-time season pass when your child is ready — see live plan pricing inside your parent account.
           </p>
-
-          {/* Toggle */}
-          <div className="inline-flex items-center gap-3 p-1 rounded-xl bg-white border border-gray-200 shadow-sm">
-            <button
-              onClick={() => setYearly(false)}
-              className="px-4 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer"
-              style={!yearly ? { background: '#1B3A6B', color: 'white' } : { color: '#6B7280' }}
-            >
-              Monthly
-            </button>
-            <button
-              onClick={() => setYearly(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer"
-              style={yearly ? { background: '#1B3A6B', color: 'white' } : { color: '#6B7280' }}
-            >
-              Yearly
-              <span className="text-xs font-bold px-1.5 py-0.5 rounded-full"
-                    style={{ background: '#FFF0EA', color: '#FF6B35' }}>
-                -20%
-              </span>
-            </button>
-          </div>
         </FadeInSection>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
@@ -129,37 +109,31 @@ export default function PricingSection() {
 
                 <div className="mb-6">
                   <div
-                    className="text-sm font-semibold mb-3"
+                    className="text-sm font-semibold mb-2"
                     style={{ color: plan.highlight ? '#93C5FD' : '#9CA3AF' }}
                   >
                     {plan.name.toUpperCase()}
                   </div>
-                  <div className="flex items-end gap-1">
+                  <div className="flex items-baseline gap-2 flex-wrap">
                     <span
-                      className="text-4xl font-extrabold"
+                      className="text-3xl font-extrabold"
                       style={{ color: plan.highlight ? 'white' : '#1B3A6B' }}
                     >
-                      {plan.price[yearly ? 'yearly' : 'monthly'] === 0
-                        ? '₹0'
-                        : `₹${plan.price[yearly ? 'yearly' : 'monthly']}`}
+                      {plan.priceLabel}
                     </span>
-                    {plan.price.monthly > 0 && (
-                      <span
-                        className="text-sm mb-1.5"
-                        style={{ color: plan.highlight ? '#93C5FD' : '#9CA3AF' }}
-                      >
-                        /mo
-                      </span>
-                    )}
-                  </div>
-                  {yearly && plan.price.monthly > 0 && (
-                    <div
-                      className="text-xs mt-1"
-                      style={{ color: plan.highlight ? '#93C5FD' : '#9CA3AF' }}
+                    <span
+                      className="text-xs font-medium"
+                      style={{ color: plan.highlight ? '#93C5FD' : '#6B7280' }}
                     >
-                      Billed ₹{plan.price.yearly * 12}/year
-                    </div>
-                  )}
+                      {plan.periodLabel}
+                    </span>
+                  </div>
+                  <p
+                    className="text-xs mt-2"
+                    style={{ color: plan.highlight ? '#CBD5E1' : '#6B7280' }}
+                  >
+                    {plan.subtitle}
+                  </p>
                 </div>
 
                 <ul className="space-y-3 mb-8 flex-1">
@@ -167,7 +141,7 @@ export default function PricingSection() {
                     <li key={f} className="flex items-start gap-2.5 text-sm">
                       <Check
                         className="w-4 h-4 flex-shrink-0 mt-0.5"
-                        style={{ color: plan.highlight ? '#10B981' : '#10B981' }}
+                        style={{ color: '#10B981' }}
                       />
                       <span style={{ color: plan.highlight ? '#E2E8F0' : '#374151' }}>
                         {f}
@@ -182,7 +156,7 @@ export default function PricingSection() {
                   style={
                     plan.highlight
                       ? { background: '#FF6B35', color: 'white' }
-                      : plan.name === 'Free'
+                      : plan.name === 'Free Starter'
                       ? { border: '2px solid #1B3A6B', color: '#1B3A6B' }
                       : { background: '#1B3A6B', color: 'white' }
                   }
@@ -196,7 +170,7 @@ export default function PricingSection() {
 
         <FadeInSection delay={0.3}>
           <p className="text-center text-sm text-gray-400 mt-8">
-            All plans include 7-day free trial. Cancel anytime. No credit card required for Free plan.
+            No credit card required to start free. Secure one-time UPI / card checkout powered by Razorpay.
           </p>
         </FadeInSection>
       </div>

@@ -12,9 +12,13 @@ ADR-001 decision: Supabase issues JWTs; FastAPI only validates them.
 NEVER issue JWTs here. NEVER call Supabase Auth admin API here.
 """
 
+import asyncio
+import logging
+import time
 from typing import Callable
 from uuid import UUID
 
+import httpx
 from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwk, jwt
@@ -26,6 +30,8 @@ from app.config import settings
 from app.database import get_db
 from app.shared.exceptions import Forbidden, Unauthorized
 
+logger = logging.getLogger(__name__)
+
 # Points to Supabase JS client login — not an actual FastAPI endpoint.
 # auto_error=False so we can return a clean 401 instead of FastAPI's default.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=False)
@@ -33,16 +39,63 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token", auto_error=Fals
 # Valid app roles (must match user_role ENUM in DB — see CLAUDE.md)
 VALID_ROLES = frozenset({"student", "parent", "teacher", "exam_admin", "super_admin"})
 
-# ── JWKS cache — populated from Supabase on startup (see main.py lifespan) ──
-# Supabase now signs user tokens with ES256 (not HS256).
-# We cache the public keys so verify_token doesn't make an HTTP call per request.
+# ── JWKS cache — populated from Supabase on startup & refreshed lazily on miss ─
+# Supabase signs user tokens with ES256 (not HS256).
+# We cache the public keys and refresh lazily (with a 60s cooldown) if startup
+# fetch failed transiently or Supabase rotated signing keys.
 _jwks_keys: list[dict] = []
+_jwks_last_refresh: float = 0.0
+_jwks_lock: asyncio.Lock | None = None
+_JWKS_REFRESH_COOLDOWN_SECONDS = 60.0
+
+
+def _get_jwks_lock() -> asyncio.Lock:
+    global _jwks_lock
+    if _jwks_lock is None:
+        _jwks_lock = asyncio.Lock()
+    return _jwks_lock
 
 
 def set_jwks_keys(keys: list[dict]) -> None:
-    """Store Supabase JWKS public keys. Called once during app startup."""
-    global _jwks_keys
+    """Store Supabase JWKS public keys. Called on app startup and lazy refresh."""
+    global _jwks_keys, _jwks_last_refresh
     _jwks_keys = keys
+    if keys:
+        _jwks_last_refresh = time.monotonic()
+
+
+async def refresh_jwks_keys(force: bool = False) -> list[dict]:
+    """Fetch Supabase JWKS public keys with cooldown protection against DoS."""
+    global _jwks_last_refresh
+    now = time.monotonic()
+    if not force and (now - _jwks_last_refresh) < _JWKS_REFRESH_COOLDOWN_SECONDS:
+        return _jwks_keys
+
+    async with _get_jwks_lock():
+        now = time.monotonic()
+        if not force and (now - _jwks_last_refresh) < _JWKS_REFRESH_COOLDOWN_SECONDS:
+            return _jwks_keys
+        _jwks_last_refresh = now
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.get(
+                    f"{settings.SUPABASE_URL}/auth/v1/.well-known/jwks.json"
+                )
+                resp.raise_for_status()
+                keys = resp.json().get("keys", [])
+                if keys:
+                    set_jwks_keys(keys)
+                return _jwks_keys
+        except Exception as exc:
+            logger.warning("Failed to refresh Supabase JWKS keys: %s", exc)
+            return _jwks_keys
+
+
+def _find_jwks_key(kid: str | None):
+    for jwk_entry in _jwks_keys:
+        if kid is None or jwk_entry.get("kid") == kid:
+            return jwk.construct(jwk_entry)
+    return None
 
 
 # ── Identity model ────────────────────────────────────────────────────────────
@@ -79,15 +132,14 @@ async def verify_token(
 
         if alg == "ES256":
             # New Supabase projects sign user tokens with ES256 + their private key.
-            # Verify using the matching public key from JWKS.
+            # Verify using the matching public key from JWKS (lazy refresh on miss).
             kid = header.get("kid")
-            signing_key = None
-            for jwk_entry in _jwks_keys:
-                if kid is None or jwk_entry.get("kid") == kid:
-                    signing_key = jwk.construct(jwk_entry)
-                    break
+            signing_key = _find_jwks_key(kid)
             if signing_key is None:
-                raise Unauthorized("No matching JWKS key — restart the server to refresh keys")
+                await refresh_jwks_keys(force=False)
+                signing_key = _find_jwks_key(kid)
+            if signing_key is None:
+                raise Unauthorized("No matching JWKS key for token")
             payload = jwt.decode(
                 token, signing_key, algorithms=["ES256"], audience="authenticated"
             )

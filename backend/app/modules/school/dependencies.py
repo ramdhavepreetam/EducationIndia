@@ -169,3 +169,5 @@ async def tenant_guard(request: Request, db: AsyncSession = Depends(get_db)) -> 
     membership = await school_repository.get_membership(db, identity.id)
     if membership is None or membership["slug"] != slug:
         raise Forbidden("Your account does not belong to this school")
+    if membership["status"] == "inactive":
+        raise Forbidden("This school's access is inactive")

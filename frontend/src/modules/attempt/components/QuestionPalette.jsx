@@ -12,21 +12,27 @@ export default function QuestionPalette({ questions, onNavigate }) {
     // marked          → orange bg-orange-400
     // marked-answered → purple bg-purple-500
     // current         → add ring-2 ring-brand-600
-    const getStatusClasses = (qNo) => {
+    const getStatusClasses = (q) => {
+        const qNo = q.question_no
         const res = responses[qNo]
         const isCurrent = currentQuestionNo === qNo
+        const isAnswered =
+            Boolean(res?.selectedOption) ||
+            (Array.isArray(res?.selectedOptions) && res.selectedOptions.length > 0)
 
         let classes = "w-10 h-10 rounded-md font-medium text-sm flex items-center justify-center transition-all shadow-sm "
 
-        if (!res || !res.visitCount) {
+        if (q.is_cancelled) {
+            classes += "bg-surface-100 text-surface-400 border border-dashed border-surface-300 line-through"
+        } else if (!res || !res.visitCount) {
             classes += "bg-surface-200 text-surface-600 border border-transparent"
-        } else if (res.visitCount > 0 && !res.selectedOption && !res.isMarkedReview) {
+        } else if (res.visitCount > 0 && !isAnswered && !res.isMarkedReview) {
             classes += "bg-white text-surface-900 border-2 border-surface-400"
-        } else if (res.selectedOption && !res.isMarkedReview) {
+        } else if (isAnswered && !res.isMarkedReview) {
             classes += "bg-green-500 text-white border border-transparent"
-        } else if (!res.selectedOption && res.isMarkedReview) {
+        } else if (!isAnswered && res.isMarkedReview) {
             classes += "bg-orange-400 text-white border border-transparent"
-        } else if (res.selectedOption && res.isMarkedReview) {
+        } else if (isAnswered && res.isMarkedReview) {
             classes += "bg-purple-500 text-white border border-transparent"
         }
 
@@ -54,7 +60,7 @@ export default function QuestionPalette({ questions, onNavigate }) {
                         <button
                             key={q.id}
                             onClick={() => onNavigate(q.question_no)}
-                            className={getStatusClasses(q.question_no)}
+                            className={getStatusClasses(q)}
                             aria-label={`Question ${q.question_no}`}
                             aria-current={currentQuestionNo === q.question_no}
                         >

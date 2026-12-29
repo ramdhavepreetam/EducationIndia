@@ -30,7 +30,10 @@ async def handle_webhook(payload: bytes, signature: str, db: AsyncSession) -> di
     Process a Razorpay webhook event.
     Returns a status dict (always 200 to Razorpay).
     """
-    # 1. Verify webhook signature
+    # 1. Verify webhook signature (fail closed if secret is unset)
+    if not settings.RAZORPAY_WEBHOOK_SECRET:
+        return {"status": "ignored", "reason": "webhook_secret_not_configured"}
+
     expected = hmac.new(
         settings.RAZORPAY_WEBHOOK_SECRET.encode(),
         payload,
@@ -41,7 +44,10 @@ async def handle_webhook(payload: bytes, signature: str, db: AsyncSession) -> di
         return {"status": "ignored", "reason": "invalid_signature"}
 
     # 2. Parse event
-    data = json.loads(payload)
+    try:
+        data = json.loads(payload)
+    except (ValueError, UnicodeDecodeError):
+        return {"status": "ignored", "reason": "invalid_payload"}
     event = data.get("event", "")
 
     if event == "payment.captured":
@@ -68,9 +74,20 @@ async def _handle_payment_captured(data: dict, db: AsyncSession) -> dict:
     if not sub:
         return {"status": "ignored", "reason": "subscription_not_found"}
 
-    # Idempotent check
+    # Idempotent check — only activate pending subscriptions (never reactivate cancelled/expired)
     if sub["status"] == "active":
         return {"status": "ok", "reason": "already_active"}
+    if sub["status"] != "pending":
+        return {"status": "ignored", "reason": f"invalid_status: {sub['status']}"}
+
+    # Verify captured amount & currency if present in the Razorpay payload
+    expected_paise = int(sub.get("amount_paid_inr") or 0) * 100
+    captured_amount = entity.get("amount")
+    if captured_amount is not None and int(captured_amount) != expected_paise:
+        return {"status": "ignored", "reason": "amount_mismatch"}
+    captured_currency = entity.get("currency")
+    if captured_currency is not None and str(captured_currency).upper() != "INR":
+        return {"status": "ignored", "reason": "currency_mismatch"}
 
     # Calculate expiry
     duration_months = int(sub.get("duration_months") or 5)
@@ -118,5 +135,6 @@ async def _handle_refund(data: dict, db: AsyncSession) -> dict:
 
     if payment_id:
         await payment_repository.update_payment_status(db, payment_id, "refunded")
+        await payment_repository.cancel_subscription_by_payment_id(db, payment_id)
 
     return {"status": "ok", "action": "marked_refunded"}

@@ -168,16 +168,19 @@ def calculate_time_analysis(responses: List[ResponseData]) -> Dict[str, Any]:
     total_time_seconds = 0
     skipped_count = 0
     valid_times = []
-    
+    active_questions = 0
+
     for r in responses:
+        if getattr(r, "is_cancelled", False):
+            continue
+        active_questions += 1
         if not _is_answered(r):
             skipped_count += 1
         if r.time_taken_seconds is not None:
             total_time_seconds += r.time_taken_seconds
             valid_times.append((r.time_taken_seconds, r.question_no))
-            
-    total_questions = len(responses)
-    avg_per_question = round((total_time_seconds / total_questions), 2) if total_questions > 0 else 0.0
+
+    avg_per_question = round((total_time_seconds / active_questions), 2) if active_questions > 0 else 0.0
     
     fastest = None
     slowest = None

@@ -11,17 +11,25 @@ import OptionItem from './OptionItem'
  * Reused by: RecentMistakesCard, AttemptMistakesDrawer, ResultPage
  */
 const WrongAnswerCard = ({ item, index }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuthStore()
-  const lang = user?.preferred_language || 'en'
+  const lang = i18n.language || user?.preferred_language || 'en'
 
-  const questionText = lang === 'mr' && item.question_text_mr
-    ? item.question_text_mr
-    : item.question_text_en
+  const questionText = lang === 'mr'
+    ? (item.question_text_mr || item.question_text_en)
+    : (item.question_text_en || item.question_text_mr)
 
-  const explanation = lang === 'mr' && item.explanation_mr
-    ? item.explanation_mr
-    : item.explanation_en
+  const explanation = lang === 'mr'
+    ? (item.explanation_mr || item.explanation_en)
+    : (item.explanation_en || item.explanation_mr)
+
+  const sectionSubject = lang === 'mr'
+    ? (item.section_subject_mr || item.subject_mr || item.section_subject_en)
+    : (item.section_subject_en || item.section_subject_mr)
+
+  const topicName = lang === 'mr'
+    ? (item.topic_name_mr || item.topic_name_en)
+    : (item.topic_name_en || item.topic_name_mr)
 
   return (
     <div className="bg-white rounded-xl border border-gray-100 shadow-sm
@@ -36,10 +44,10 @@ const WrongAnswerCard = ({ item, index }) => {
             Q{item.question_no}
           </span>
           <div className="flex-1 min-w-0">
-            {item.section_subject_en && (
+            {sectionSubject && (
               <span className="text-xs text-gray-400 font-medium">
-                {item.section_subject_en}
-                {item.topic_name_en && ` · ${item.topic_name_en}`}
+                {sectionSubject}
+                {topicName && ` · ${topicName}`}
               </span>
             )}
           </div>
@@ -73,7 +81,9 @@ const WrongAnswerCard = ({ item, index }) => {
                 key={opt.option_no}
                 option={opt}
                 selectedOption={item.selected_option}
+                selectedOptions={item.selected_options}
                 correctOption={item.correct_option}
+                correctOptions={item.correct_options}
                 language={lang}
               />
             ))}

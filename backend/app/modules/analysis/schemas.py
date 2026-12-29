@@ -16,6 +16,7 @@ class ResponseData:
     subject_en: str
     marks: int
     time_taken_seconds: Optional[int]
+    subject_mr: Optional[str] = None
     selected_options: Optional[List[int]] = None
     is_multi_select: bool = False
     correct_options: Optional[List[int]] = None  # e.g. [1,3] for "1 OR 3" / "1 AND 3"

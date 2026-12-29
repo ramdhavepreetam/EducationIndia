@@ -38,9 +38,11 @@ export const useParentStore = create((set, get) => ({
     }
   },
 
-  selectChild: async (studentId) => {
-    // No-op if already selected
-    if (get().selectedChildId === studentId) return
+  selectChild: async (studentId, { force = false } = {}) => {
+    // No-op only if already selected AND detail is already loaded for this child
+    if (!force && get().selectedChildId === studentId && get().childDetail?.profile?.id === studentId) {
+      return
+    }
 
     set({ selectedChildId: studentId, isLoadingDetail: true, error: null })
     try {
@@ -62,10 +64,9 @@ export const useParentStore = create((set, get) => ({
       const child = await parentApi.createChild(formData)
       set(state => ({
         children: [...state.children, child],
-        selectedChildId: child.id,
         isSaving: false
       }))
-      await get().selectChild(child.id)
+      await get().selectChild(child.id, { force: true })
       return { success: true, child }
     } catch (err) {
       const message = err.response?.data?.detail ?? err.message
@@ -112,11 +113,12 @@ export const useParentStore = create((set, get) => ({
         children: remainingChildren,
         selectedChildId: nextSelectedId,
         childDetail: null,
+        recentMistakes: null,
         isSaving: false
       })
 
       if (nextSelectedId) {
-        await get().selectChild(nextSelectedId)
+        await get().selectChild(nextSelectedId, { force: true })
       }
 
       return { success: true }

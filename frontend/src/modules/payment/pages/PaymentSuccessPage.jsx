@@ -1,12 +1,15 @@
 import React, { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { useAuthStore } from '@/modules/auth'
 import { usePaymentStore } from '../store/paymentStore'
 
 export const PaymentSuccessPage = () => {
     const { t } = useTranslation()
     const navigate = useNavigate()
+    const user = useAuthStore((s) => s.user)
     const { status, lastPayment, loadStatus } = usePaymentStore()
+    const homeRoute = user?.role === 'parent' ? '/parent' : '/dashboard'
 
     // Make sure we have the latest status when arriving on this page
     useEffect(() => {
@@ -73,13 +76,13 @@ export const PaymentSuccessPage = () => {
 
                 <div className="flex flex-col sm:flex-row justify-center gap-4">
                     <button
-                        onClick={() => navigate('/dashboard')}
+                        onClick={() => navigate(homeRoute)}
                         className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition-colors"
                     >
                         {t('common.go_to_dashboard', 'Go to Dashboard')}
                     </button>
                     <button
-                        onClick={() => navigate('/exams')}
+                        onClick={() => navigate('/dashboard')}
                         className="px-6 py-3 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg transition-colors"
                     >
                         {t('common.start_exam', 'Browse Exams')}

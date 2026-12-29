@@ -16,12 +16,13 @@ export const useUserStore = create((set, get) => ({
   error:        null,
 
   loadProfile: async () => {
-    set({ isLoading: true })
+    set({ isLoading: true, error: null })
     try {
       const profile = await userApi.getMe()
-      set({ profile, isLoading: false })
-    } catch {
-      set({ isLoading: false })
+      set({ profile, isLoading: false, error: null })
+    } catch (err) {
+      const message = err?.response?.data?.detail || err?.message || 'Failed to load profile'
+      set({ isLoading: false, error: message })
     }
   },
 

@@ -2,9 +2,9 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useExamTimer } from '../hooks/useExamTimer'
 
-export default function ExamTimer() {
+export default function ExamTimer({ onExpire }) {
     const { t } = useTranslation()
-    const { timeRemaining, isWarning, isUrgent } = useExamTimer()
+    const { timeRemaining, isWarning, isUrgent } = useExamTimer(onExpire)
 
     if (timeRemaining === null) return null
 

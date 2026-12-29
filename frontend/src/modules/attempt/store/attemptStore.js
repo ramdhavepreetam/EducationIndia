@@ -10,34 +10,37 @@ export const useAttemptStore = create((set, get) => ({
     timeRemaining: null,
     isLoading: false,
     isSaving: false,
+    saveStatus: 'saved', // 'saved' | 'saving' | 'pending' | 'error'
     error: null,
     isSubmitting: false,
 
     // Actions
-    setSavingState: (isSaving) => set({ isSaving }),
+    setSavingState: (isSaving) => set({ isSaving, saveStatus: isSaving ? 'saving' : 'saved' }),
+    setSaveStatus: (saveStatus) => set({ saveStatus, isSaving: saveStatus === 'saving' }),
 
     startExam: async (examId, childProfileId) => {
         set({ isLoading: true, error: null })
         try {
-            // Fetch questions (metadata/content)
-            const examData = await attemptApi.getQuestions(examId)
+            // Fetch safe delivery questions (no correct_option) + start attempt
             const deliveryQuestions = await attemptApi.getExamDeliveryQuestions(examId, childProfileId)
 
             // Start attempt
             const attempt = await attemptApi.start(examId, childProfileId)
+            const firstQNo = deliveryQuestions?.[0]?.question_no ?? 1
 
             set({
                 currentAttempt: attempt,
-                questions: deliveryQuestions || examData.questions || [],
+                questions: deliveryQuestions || [],
                 responses: {},
-                currentQuestionNo: 1,
+                currentQuestionNo: firstQNo,
                 timeRemaining: attempt.time_remaining_seconds,
+                saveStatus: 'saved',
                 isLoading: false
             })
 
-            // Mark question 1 as visited
-            if (deliveryQuestions?.length > 0 || examData?.questions?.length > 0) {
-                get().navigateTo(1)
+            // Mark first question as visited
+            if (deliveryQuestions?.length > 0) {
+                get().navigateTo(firstQNo)
             }
         } catch (err) {
             if (err.response?.status === 409) {
@@ -46,7 +49,7 @@ export const useAttemptStore = create((set, get) => ({
                     const list = await attemptApi.listAttempts(examId)
                     const ongoing = list.find(a => a.status === 'ongoing')
                     if (ongoing) {
-                        await get().resumeExam(ongoing.attempt_id, examId)
+                        await get().resumeExam(ongoing.attempt_id, examId, childProfileId)
                         return // Store will be populated by resumeExam
                     }
                 } catch (resumeErr) {
@@ -61,10 +64,10 @@ export const useAttemptStore = create((set, get) => ({
         }
     },
 
-    resumeExam: async (attemptId, examId) => {
+    resumeExam: async (attemptId, examId, childProfileId) => {
         set({ isLoading: true, error: null })
         try {
-            const deliveryQuestions = await attemptApi.getExamDeliveryQuestions(examId)
+            const deliveryQuestions = await attemptApi.getExamDeliveryQuestions(examId, childProfileId)
             const state = await attemptApi.getState(attemptId)
 
             // Reconstruct responses dictionary from array
@@ -81,18 +84,20 @@ export const useAttemptStore = create((set, get) => ({
                 })
             }
 
+            const firstQNo = deliveryQuestions?.[0]?.question_no ?? 1
             set({
                 currentAttempt: state,
-                questions: deliveryQuestions,
+                questions: deliveryQuestions || [],
                 responses: responsesMap,
                 timeRemaining: state.time_remaining_seconds,
-                currentQuestionNo: 1, // Start at 1 or maybe find first unanswered
+                currentQuestionNo: firstQNo,
+                saveStatus: 'saved',
                 isLoading: false
             })
 
-            // Mark question 1 as visited if we haven't already
-            if (!responsesMap[1] || !responsesMap[1].visitCount) {
-                get().navigateTo(1)
+            // Mark first question as visited if we haven't already
+            if (!responsesMap[firstQNo] || !responsesMap[firstQNo].visitCount) {
+                get().navigateTo(firstQNo)
             }
 
         } catch (err) {
@@ -190,10 +195,18 @@ export const useAttemptStore = create((set, get) => ({
         set({ isSubmitting: true, error: null })
         try {
             const result = await attemptApi.submit(attemptId)
-            set({ isSubmitting: false })
+            set((state) => ({
+                isSubmitting: false,
+                currentAttempt: {
+                    ...(state.currentAttempt || {}),
+                    ...result,
+                    status: result?.status || 'submitted',
+                },
+            }))
             return result
         } catch (err) {
-            set({ error: err.message || 'Failed to submit exam', isSubmitting: false })
+            const msg = err.response?.data?.detail || err.message || 'Failed to submit exam'
+            set({ error: msg, isSubmitting: false })
             throw err
         }
     },
@@ -207,6 +220,7 @@ export const useAttemptStore = create((set, get) => ({
             timeRemaining: null,
             isLoading: false,
             isSaving: false,
+            saveStatus: 'saved',
             error: null,
             isSubmitting: false
         })

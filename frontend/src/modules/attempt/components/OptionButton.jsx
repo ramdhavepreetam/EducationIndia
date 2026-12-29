@@ -9,10 +9,10 @@ export default function OptionButton({
 }) {
     if (!option) return null
 
-    // Fallback to EN if MR requested but missing
+    // Fallback between EN and MR if requested language text is absent
     let text = null
-    if (language === 'mr' && option.text_mr) text = option.text_mr
-    else if (option.text_en) text = option.text_en
+    if (language === 'mr') text = option.text_mr || option.text_en || null
+    else text = option.text_en || option.text_mr || null
 
     const imgAlt = language === 'mr' ? (option.image_alt_mr || '') : (option.image_alt_en || '')
 

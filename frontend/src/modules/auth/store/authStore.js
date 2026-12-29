@@ -14,8 +14,33 @@
  *   3. This ordering ensures the token is available when the first API call fires
  */
 import { create } from 'zustand'
+import i18n from '@/config/i18n'
 import { supabase } from '@/config/supabaseClient'
 import { authApi } from '../api/authApi'
+
+let _authSubscription = null
+
+function applyLanguage(lang) {
+  if (!lang) return
+  localStorage.setItem('sp_language', lang)
+  if (i18n.language !== lang) {
+    i18n.changeLanguage(lang)
+  }
+}
+
+async function resetAllFeatureStores() {
+  const loaders = [
+    () => import('@/modules/parent/store/parentStore').then((m) => m.useParentStore?.getState?.().reset?.()),
+    () => import('@/modules/attempt/store/attemptStore').then((m) => m.useAttemptStore?.getState?.().reset?.()),
+    () => import('@/modules/payment/store/paymentStore').then((m) => m.usePaymentStore?.getState?.().reset?.()),
+    () => import('@/modules/user/store/userStore').then((m) => m.useUserStore?.getState?.().reset?.()),
+    () => import('@/modules/school/store/schoolStore').then((m) => m.useSchoolStore?.getState?.().reset?.()),
+    () => import('@/modules/dashboard/store/dashboardStore').then((m) => m.useDashboardStore?.getState?.().reset?.()),
+    () => import('@/modules/teacher/store/teacherStore').then((m) => m.useTeacherStore?.getState?.().reset?.()),
+    () => import('@/modules/admin/store/adminStore').then((m) => m.useAdminStore?.getState?.().reset?.()),
+  ]
+  await Promise.allSettled(loaders.map((fn) => fn()))
+}
 
 export const useAuthStore = create((set, get) => ({
   user: null,            // user_profiles row from our backend
@@ -41,9 +66,7 @@ export const useAuthStore = create((set, get) => ({
         set({ token: session.access_token })
         const profile = await authApi.getMe()
         set({ user: profile, isAuthenticated: true })
-        if (profile.preferred_language) {
-          localStorage.setItem('sp_language', profile.preferred_language)
-        }
+        applyLanguage(profile.preferred_language)
       }
     } catch {
       // Session exists in Supabase but backend profile fetch failed
@@ -53,8 +76,12 @@ export const useAuthStore = create((set, get) => ({
       set({ isLoading: false })
     }
 
-    // Listen for all future auth changes (OAuth return, token refresh, sign-out)
-    supabase.auth.onAuthStateChange(async (event, session) => {
+    // Listen for all future auth changes — guard against StrictMode double-attach
+    if (_authSubscription) {
+      _authSubscription.unsubscribe()
+      _authSubscription = null
+    }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_IN' && session) {
         // Avoid re-fetching if already authenticated with same token
         if (get().token === session.access_token) return
@@ -63,9 +90,7 @@ export const useAuthStore = create((set, get) => ({
         try {
           const profile = await authApi.getMe()
           set({ user: profile, isAuthenticated: true, isLoading: false })
-          if (profile.preferred_language) {
-            localStorage.setItem('sp_language', profile.preferred_language)
-          }
+          applyLanguage(profile.preferred_language)
         } catch {
           set({ isLoading: false })
         }
@@ -75,8 +100,10 @@ export const useAuthStore = create((set, get) => ({
       } else if (event === 'SIGNED_OUT') {
         set({ user: null, token: null, isAuthenticated: false, isLoading: false })
         localStorage.removeItem('sp_language')
+        resetAllFeatureStores()
       }
     })
+    _authSubscription = subscription
   },
 
   // ── Auth actions ──────────────────────────────────────────────────────────
@@ -94,9 +121,7 @@ export const useAuthStore = create((set, get) => ({
     set({ token: data.session.access_token })
     const profile = await authApi.getMe()
     set({ user: profile, isAuthenticated: true })
-    if (profile.preferred_language) {
-      localStorage.setItem('sp_language', profile.preferred_language)
-    }
+    applyLanguage(profile.preferred_language)
     return profile
   },
 
@@ -115,9 +140,7 @@ export const useAuthStore = create((set, get) => ({
     set({ token: data.session.access_token })
     const profile = await authApi.getMe()
     set({ user: profile, isAuthenticated: true })
-    if (profile.preferred_language) {
-      localStorage.setItem('sp_language', profile.preferred_language)
-    }
+    applyLanguage(profile.preferred_language)
     return profile
   },
 
@@ -185,9 +208,13 @@ export const useAuthStore = create((set, get) => ({
    * Called by components AND by apiClient on 401 (not awaited in that case).
    */
   logout: async () => {
-    await supabase.auth.signOut()
-    set({ user: null, token: null, isAuthenticated: false })
-    localStorage.removeItem('sp_language')
+    try {
+      await supabase.auth.signOut()
+    } finally {
+      set({ user: null, token: null, isAuthenticated: false })
+      localStorage.removeItem('sp_language')
+      await resetAllFeatureStores()
+    }
   },
 
   // ── Store helpers ─────────────────────────────────────────────────────────
@@ -201,7 +228,7 @@ export const useAuthStore = create((set, get) => ({
 
   /** Change preferred language and persist to localStorage. */
   setLanguage: (lang) => {
-    localStorage.setItem('sp_language', lang)
+    applyLanguage(lang)
     set((state) => ({
       user: state.user ? { ...state.user, preferred_language: lang } : state.user,
     }))

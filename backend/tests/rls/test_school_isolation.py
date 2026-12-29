@@ -51,7 +51,11 @@ async def conn():
             # transaction (rolled back below, so nothing persists).
             from alembic_helpers import split_sql_statements, sql_file
             await c.execute(text("SET LOCAL lock_timeout = '5s'"))
-            for name in ("migration_multi_tenancy.sql", "migration_multi_tenancy_rls.sql"):
+            for name in (
+                "migration_multi_tenancy.sql",
+                "migration_multi_tenancy_rls.sql",
+                "migration_security_hardening_20261229.sql",
+            ):
                 for stmt in split_sql_statements(sql_file(name)):
                     await c.exec_driver_sql(stmt)
         has_schools = (await c.execute(text("SELECT to_regclass('public.schools')"))).scalar()
@@ -266,6 +270,17 @@ async def test_school_student_cannot_write_school_tables(conn, world):
     with pytest.raises(Exception):
         await conn.execute(text("UPDATE school_students SET roll_number = 'x' WHERE user_id = :u"),
                            {"u": world["student_a1"]})
+
+
+async def test_authenticated_user_cannot_escalate_role_or_school_via_rls(conn, world):
+    """PostgREST hardening: users cannot UPDATE user_profiles directly."""
+    await _as(conn, world["parent"])
+    with pytest.raises(Exception):
+        await conn.execute(
+            text("UPDATE user_profiles SET role = 'super_admin' WHERE id = :u"),
+            {"u": world["parent"]},
+        )
+    await conn.rollback()
 
 
 # ── School repository queries under RLS (real SQL, real policies) ────────────

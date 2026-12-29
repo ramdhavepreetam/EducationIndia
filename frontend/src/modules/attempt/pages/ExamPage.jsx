@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { useAuthStore } from '@/modules/auth'
 import { useAttemptStore } from '../store/attemptStore'
 import { useAutoSave } from '../hooks/useAutoSave'
 import QuestionCard from '../components/QuestionCard'
@@ -9,11 +10,12 @@ import SectionTabs from '../components/SectionTabs'
 import ExamTimer from '../components/ExamTimer'
 
 export function ExamPage() {
-    const { t } = useTranslation()
+    const { t, i18n } = useTranslation()
     const { examId } = useParams()
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()
     const attemptId = searchParams.get('attemptId')
+    const user = useAuthStore((s) => s.user)
 
     // Global state
     const currentAttempt = useAttemptStore(s => s.currentAttempt)
@@ -22,7 +24,7 @@ export function ExamPage() {
     const currentQuestionNo = useAttemptStore(s => s.currentQuestionNo)
     const isLoading = useAttemptStore(s => s.isLoading)
     const error = useAttemptStore(s => s.error)
-    const isSaving = useAttemptStore(s => s.isSaving)
+    const saveStatus = useAttemptStore(s => s.saveStatus)
 
     // Actions
     const resumeExam = useAttemptStore(s => s.resumeExam)
@@ -32,13 +34,56 @@ export function ExamPage() {
     const submitExam = useAttemptStore(s => s.submitExam)
     const isSubmitting = useAttemptStore(s => s.isSubmitting)
 
-    // Local state
-    const [language, setLanguage] = useState('en') // Exam displays in EN by default, switchable to MR
+    // Local state — initialize from user preference or active UI language
+    const [language, setLanguage] = useState(
+        () => user?.preferred_language || i18n.language || 'en'
+    )
     const [activeSectionId, setActiveSectionId] = useState(null)
     const [isSidebarOpen, setIsSidebarOpen] = useState(false) // Mobile tray
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false)
 
-    const { scheduleSave } = useAutoSave()
+    // Real per-question time tracking (accumulated seconds per question_no)
+    const questionEnteredAtRef = useRef(Date.now())
+    const questionElapsedRef = useRef(new Map())
+    const prevQuestionNoRef = useRef(currentQuestionNo)
+
+    const { scheduleSave, flushSaves } = useAutoSave()
+
+    const getAccumulatedSeconds = useCallback((qNo) => {
+        const now = Date.now()
+        const prior = questionElapsedRef.current.get(qNo) || 0
+        const delta = Math.max(0, Math.round((now - questionEnteredAtRef.current) / 1000))
+        const total = Math.min(3600, Math.max(1, prior + delta))
+        questionElapsedRef.current.set(qNo, total)
+        questionEnteredAtRef.current = now
+        return total
+    }, [])
+
+    // Track time spent on the previous question whenever the student switches questions
+    useEffect(() => {
+        const prevQ = prevQuestionNoRef.current
+        if (prevQ !== currentQuestionNo) {
+            const now = Date.now()
+            const delta = Math.max(0, Math.round((now - questionEnteredAtRef.current) / 1000))
+            const prior = questionElapsedRef.current.get(prevQ) || 0
+            questionElapsedRef.current.set(prevQ, Math.min(3600, prior + delta))
+            questionEnteredAtRef.current = now
+            prevQuestionNoRef.current = currentQuestionNo
+        }
+    }, [currentQuestionNo])
+
+    // Warn before accidentally closing/reloading an ongoing exam tab
+    useEffect(() => {
+        if (!currentAttempt || currentAttempt.status === 'submitted' || isSubmitting) {
+            return
+        }
+        const handleBeforeUnload = (e) => {
+            e.preventDefault()
+            e.returnValue = ''
+        }
+        window.addEventListener('beforeunload', handleBeforeUnload)
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+    }, [currentAttempt, isSubmitting])
 
     // Resume attempt on mount after refresh if the URL carries attemptId.
     // Zustand state is memory-only, so a browser refresh loses currentAttempt.
@@ -109,20 +154,26 @@ export function ExamPage() {
         return questions.filter(q => q.section_id === activeSectionId)
     }, [questions, activeSectionId])
 
-    // First and last question_no across ALL questions (for Prev/Next disabling)
-    const firstQuestionNo = useMemo(() => {
-        if (!questions || questions.length === 0) return 1
-        return Math.min(...questions.map(q => q.question_no))
+    // Ordered questions list for safe prev/next navigation even if numbering has gaps
+    const orderedQuestions = useMemo(() => {
+        if (!questions || questions.length === 0) return []
+        return [...questions].sort((a, b) => a.question_no - b.question_no)
     }, [questions])
 
-    const lastQuestionNo = useMemo(() => {
-        if (!questions || questions.length === 0) return 1
-        return Math.max(...questions.map(q => q.question_no))
-    }, [questions])
+    const currentIndex = useMemo(
+        () => orderedQuestions.findIndex(q => q.question_no === currentQuestionNo),
+        [orderedQuestions, currentQuestionNo]
+    )
+
+    const prevQuestionNo = currentIndex > 0 ? orderedQuestions[currentIndex - 1].question_no : null
+    const nextQuestionNo =
+        currentIndex >= 0 && currentIndex < orderedQuestions.length - 1
+            ? orderedQuestions[currentIndex + 1].question_no
+            : null
 
     const handleSectionChange = (sectionId) => {
         setActiveSectionId(sectionId)
-        const firstQ = questions?.find(q => q.section_id === sectionId)
+        const firstQ = orderedQuestions.find(q => q.section_id === sectionId)
         if (firstQ) {
             navigateTo(firstQ.question_no)
         }
@@ -137,8 +188,9 @@ export function ExamPage() {
         const isMarked = updatedResponse?.isMarkedReview || false
         const opts = updatedResponse?.selectedOptions || []
         const opt = updatedResponse?.selectedOption || null
+        const elapsed = getAccumulatedSeconds(questionNo)
         
-        scheduleSave(questionNo, questionId, opt, opts, isMarked, 5) // dummy timeTaken
+        scheduleSave(questionNo, questionId, opt, opts, isMarked, elapsed)
     }
 
     const handleMarkReview = (questionNo, questionId) => {
@@ -147,19 +199,30 @@ export function ExamPage() {
         const isMarked = updatedResponse?.isMarkedReview || false
         const opts = updatedResponse?.selectedOptions || []
         const opt = updatedResponse?.selectedOption || null
-        scheduleSave(questionNo, questionId, opt, opts, isMarked, 1)
+        const elapsed = getAccumulatedSeconds(questionNo)
+        scheduleSave(questionNo, questionId, opt, opts, isMarked, elapsed)
     }
 
-    const handleSubmit = async () => {
-        if (!currentAttempt) return
+    const submitAndNavigate = useCallback(async ({ silent = false } = {}) => {
+        const attempt = useAttemptStore.getState().currentAttempt
+        if (!attempt) return
+        const id = attempt.attempt_id || attempt.id
         try {
-            const result = await submitExam(currentAttempt.id || currentAttempt.attempt_id)
-            navigate(`/exam/submitted/${result.attempt_id || currentAttempt.attempt_id}`)
+            // Always flush pending/debounced saves before finalizing the attempt
+            await flushSaves()
+            const result = await submitExam(id)
+            navigate(`/exam/submitted/${result?.attempt_id || id}`, { replace: true })
         } catch (err) {
-            alert('Failed to submit exam: ' + err.message)
-            setShowSubmitConfirm(false)
+            if (!silent) {
+                const msg = err.response?.data?.detail || err.message || 'Unknown error'
+                alert('Failed to submit exam: ' + msg)
+                setShowSubmitConfirm(false)
+            }
         }
-    }
+    }, [flushSaves, submitExam, navigate])
+
+    const handleSubmit = () => submitAndNavigate({ silent: false })
+    const handleAutoExpire = useCallback(() => submitAndNavigate({ silent: true }), [submitAndNavigate])
 
     if (error && !currentAttempt) {
         return (
@@ -205,16 +268,35 @@ export function ExamPage() {
                 </div>
 
                 <div className="flex items-center gap-4 md:gap-6">
-                    {/* Auto-save indicator */}
-                    <div className="hidden md:flex items-center gap-2 text-xs font-medium text-surface-500">
-                        {isSaving ? (
-                            <><div className="w-3 h-3 border-2 border-surface-300 border-t-brand-500 rounded-full animate-spin"></div> Saving...</>
-                        ) : (
-                            <><svg className="w-4 h-4 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg> Saved</>
+                    {/* Auto-save indicator — never claims Saved when queued or failed */}
+                    <div className="flex items-center gap-1.5 text-xs font-medium" role="status" aria-live="polite">
+                        {saveStatus === 'saving' && (
+                            <span className="flex items-center gap-1.5 text-surface-500">
+                                <span className="w-3 h-3 border-2 border-surface-300 border-t-brand-500 rounded-full animate-spin" />
+                                <span className="hidden md:inline">Saving...</span>
+                            </span>
+                        )}
+                        {saveStatus === 'pending' && (
+                            <span className="flex items-center gap-1 text-amber-600">
+                                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                                <span className="hidden md:inline">Unsaved...</span>
+                            </span>
+                        )}
+                        {saveStatus === 'error' && (
+                            <span className="flex items-center gap-1 text-red-600">
+                                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                                <span className="hidden md:inline">Retrying save...</span>
+                            </span>
+                        )}
+                        {saveStatus === 'saved' && (
+                            <span className="hidden md:flex items-center gap-1 text-surface-500">
+                                <svg className="w-4 h-4 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                                Saved
+                            </span>
                         )}
                     </div>
 
-                    <ExamTimer />
+                    <ExamTimer onExpire={handleAutoExpire} />
 
                     <div className="flex items-center bg-surface-100 p-1 rounded-lg border border-surface-200">
                         <button
@@ -262,8 +344,10 @@ export function ExamPage() {
                             onAnswer={handleAnswer}
                             onMarkReview={handleMarkReview}
                             onNavigate={navigateTo}
-                            isFirst={currentQuestionNo === firstQuestionNo}
-                            isLast={currentQuestionNo === lastQuestionNo}
+                            prevQuestionNo={prevQuestionNo}
+                            nextQuestionNo={nextQuestionNo}
+                            isFirst={prevQuestionNo === null}
+                            isLast={nextQuestionNo === null}
                             language={language}
                         />
                     ) : (

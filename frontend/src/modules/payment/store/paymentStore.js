@@ -11,7 +11,8 @@ export const usePaymentStore = create((set, get) => ({
     plans: [],
     plan: null,
     status: null,
-    lastPayment: null,   // populated after successful payment for receipt display
+    lastPayment: null,          // populated after successful payment for receipt display
+    pendingVerification: null,  // populated if Razorpay captured payment but /verify failed
     history: [],
     isLoading: false,
     isLoadingHistory: false,
@@ -50,7 +51,7 @@ export const usePaymentStore = create((set, get) => ({
     },
 
     initiatePayment: async (navigate, planId) => {
-        set({ isProcessing: true, error: null })
+        set({ isProcessing: true, error: null, pendingVerification: null })
         try {
             const selectedPlan = get().plans.find(p => p.id === planId) || get().plan
             if (!selectedPlan?.id) {
@@ -76,16 +77,18 @@ export const usePaymentStore = create((set, get) => ({
                     contact: user?.phone || '',
                 },
                 handler: async (response) => {
+                    const verifyPayload = {
+                        razorpay_order_id: response.razorpay_order_id,
+                        razorpay_payment_id: response.razorpay_payment_id,
+                        razorpay_signature: response.razorpay_signature,
+                    }
                     try {
                         // 4. Verify payment on backend
-                        const result = await paymentApi.verifyPayment({
-                            razorpay_order_id: response.razorpay_order_id,
-                            razorpay_payment_id: response.razorpay_payment_id,
-                            razorpay_signature: response.razorpay_signature,
-                        })
+                        const result = await paymentApi.verifyPayment(verifyPayload)
                         set({
                             status: result,
                             isProcessing: false,
+                            pendingVerification: null,
                             lastPayment: {
                                 razorpay_payment_id: response.razorpay_payment_id,
                                 amount_inr: selectedPlan.price_inr,
@@ -98,10 +101,29 @@ export const usePaymentStore = create((set, get) => ({
                         if (result.is_active) {
                             navigate('/payment/success', { replace: true })
                         } else {
+                            set({
+                                pendingVerification: {
+                                    ...verifyPayload,
+                                    amount_inr: selectedPlan.price_inr,
+                                    plan_id: selectedPlan.id,
+                                    plan_name: selectedPlan.name,
+                                },
+                            })
                             navigate('/payment/failed', { replace: true })
                         }
                     } catch (verifyErr) {
-                        set({ error: verifyErr.response?.data?.detail || 'Verification failed', isProcessing: false })
+                        // Payment was captured by Razorpay — preserve transaction ID so parent
+                        // is NOT told they weren't charged and can retry verification safely.
+                        set({
+                            error: verifyErr.response?.data?.detail || verifyErr.message || 'Verification failed',
+                            isProcessing: false,
+                            pendingVerification: {
+                                ...verifyPayload,
+                                amount_inr: selectedPlan.price_inr,
+                                plan_id: selectedPlan.id,
+                                plan_name: selectedPlan.name,
+                            },
+                        })
                         navigate('/payment/failed', { replace: true })
                     }
                 },
@@ -121,14 +143,57 @@ export const usePaymentStore = create((set, get) => ({
 
             const rzp = new window.Razorpay(options)
             rzp.on('payment.failed', function (response) {
-                set({ error: response.error.description, isProcessing: false })
+                try { rzp.close() } catch { /* ignore */ }
+                set({
+                    error: response.error?.description || 'Payment failed',
+                    isProcessing: false,
+                    pendingVerification: null,
+                })
                 navigate('/payment/failed', { replace: true })
             })
             rzp.open()
         } catch (err) {
-            set({ error: err.message || err.response?.data?.detail || 'Payment initiation failed', isProcessing: false })
+            set({
+                error: err.response?.data?.detail || err.message || 'Payment initiation failed',
+                isProcessing: false,
+            })
         }
     },
 
-    reset: () => set({ plans: [], plan: null, status: null, lastPayment: null, history: [], error: null, isLoading: false, isLoadingHistory: false, isProcessing: false }),
+    retryVerification: async (navigate) => {
+        const pending = get().pendingVerification
+        if (!pending) return
+        set({ isProcessing: true, error: null })
+        try {
+            const result = await paymentApi.verifyPayment({
+                razorpay_order_id: pending.razorpay_order_id,
+                razorpay_payment_id: pending.razorpay_payment_id,
+                razorpay_signature: pending.razorpay_signature,
+            })
+            set({
+                status: result,
+                isProcessing: false,
+                pendingVerification: null,
+                lastPayment: {
+                    razorpay_payment_id: pending.razorpay_payment_id,
+                    amount_inr: pending.amount_inr,
+                    plan_id: pending.plan_id,
+                    plan_name: result.plan_name || pending.plan_name,
+                    paid_at: new Date().toISOString(),
+                },
+            })
+            if (result.is_active) {
+                navigate('/payment/success', { replace: true })
+            } else {
+                set({ error: 'Subscription is still not active yet. Please wait a moment or contact support.' })
+            }
+        } catch (err) {
+            set({
+                error: err.response?.data?.detail || err.message || 'Verification failed',
+                isProcessing: false,
+            })
+        }
+    },
+
+    reset: () => set({ plans: [], plan: null, status: null, lastPayment: null, pendingVerification: null, history: [], error: null, isLoading: false, isLoadingHistory: false, isProcessing: false }),
 }))

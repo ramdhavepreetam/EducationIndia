@@ -15,6 +15,10 @@ export function ExamSubmittedPage() {
     // A real app might fetch attempt result via GET /api/attempts/:id if loaded directly
     // but here we just render from store assuming a linear flow.
     const result = currentAttempt?.status === 'submitted' ? currentAttempt : null
+    const totalMarks = result?.total_marks
+        || (result?.total_correct != null
+            ? (result.total_correct + (result.total_wrong || 0) + (result.total_skipped || 0)) * 2
+            : 150)
 
     useEffect(() => {
         // Cleanup store on unmount so next exam starts fresh
@@ -44,7 +48,7 @@ export function ExamSubmittedPage() {
                             <div className="p-4 bg-surface-50 rounded-xl border border-surface-100">
                                 <p className="text-sm font-semibold tracking-wider text-surface-500 uppercase mb-1">Score</p>
                                 <p className="text-3xl font-black text-brand-600">
-                                    {result.total_score} <span className="text-lg text-surface-400 font-medium">/ 150</span>
+                                    {result.total_score} <span className="text-lg text-surface-400 font-medium">/ {totalMarks}</span>
                                 </p>
                             </div>
                             <div className="p-4 bg-surface-50 rounded-xl border border-surface-100">

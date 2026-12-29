@@ -352,7 +352,7 @@ class QuestionRepository:
         row = (
             await db.execute(
                 text(
-                    "SELECT status, student_id, child_profile_id FROM attempts WHERE id = :aid"
+                    "SELECT status, student_id, child_profile_id, exam_id FROM attempts WHERE id = :aid"
                 ),
                 {"aid": str(attempt_id)},
             )
@@ -463,6 +463,12 @@ class QuestionRepository:
                 await db.flush()  # populate q.id
 
                 for opt_item in q_item.options:
+                    if q_item.is_cancelled:
+                        is_opt_correct = False
+                    elif q_item.is_multi_select:
+                        is_opt_correct = opt_item.option_no in (q_item.correct_options or [])
+                    else:
+                        is_opt_correct = opt_item.option_no == q_item.correct_option
                     opt = Option(
                         question_id=q.id,
                         option_no=opt_item.option_no,
@@ -471,7 +477,7 @@ class QuestionRepository:
                         image_url=opt_item.image_url,
                         image_alt_en=opt_item.image_alt_en,
                         image_alt_mr=opt_item.image_alt_mr,
-                        # is_correct set by DB trigger — do not set here
+                        is_correct=is_opt_correct,
                     )
                     db.add(opt)
 

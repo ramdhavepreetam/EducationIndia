@@ -7,6 +7,45 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class TeacherRepository:
+    async def is_school_member(self, db: AsyncSession, user_id: UUID) -> bool:
+        """Return True if this user belongs to any school (ADR-015 isolation)."""
+        val = (await db.execute(
+            text("SELECT EXISTS (SELECT 1 FROM school_members WHERE user_id = :uid)"),
+            {"uid": str(user_id)},
+        )).scalar()
+        return bool(val)
+
+    async def get_b2c_student(self, db: AsyncSession, student_id: UUID) -> dict | None:
+        """Verify student_id is an active B2C student (never a school student)."""
+        row = (await db.execute(
+            text("""
+                SELECT up.id, up.full_name, up.std_class, up.medium,
+                       up.school_name, up.district, au.email
+                FROM user_profiles up
+                LEFT JOIN auth.users au ON au.id = up.id
+                WHERE up.id = :sid
+                  AND up.role = 'student'
+                  AND up.is_active = true
+                  AND up.school_id IS NULL
+            """),
+            {"sid": str(student_id)},
+        )).mappings().one_or_none()
+        return dict(row) if row else None
+
+    async def get_assignment_owner(
+        self, db: AsyncSession, student_id: UUID, exam_id: int
+    ) -> dict | None:
+        """Return existing assignment owner/school for (exam_id, student_id), if any."""
+        row = (await db.execute(
+            text("""
+                SELECT id, assigned_by, school_id
+                FROM exam_assignments
+                WHERE exam_id = :exam_id AND student_id = :student_id
+            """),
+            {"exam_id": exam_id, "student_id": str(student_id)},
+        )).mappings().one_or_none()
+        return dict(row) if row else None
+
     async def list_assigned_students(
         self,
         db: AsyncSession,
@@ -24,6 +63,7 @@ class TeacherRepository:
         where_clauses = [
             "ea.assigned_by = :teacher_id",
             "ea.is_active = true",
+            "up.school_id IS NULL",
         ]
         params: dict = {"teacher_id": str(teacher_id), "limit": limit, "offset": offset}
 
@@ -84,6 +124,7 @@ class TeacherRepository:
                 JOIN user_profiles up ON up.id = ea.student_id
                 WHERE ea.assigned_by = :teacher_id
                   AND ea.student_id = :student_id
+                  AND up.school_id IS NULL
                 ORDER BY ea.created_at DESC
             """),
             {"teacher_id": str(teacher_id), "student_id": str(student_id)},
@@ -110,6 +151,7 @@ class TeacherRepository:
                 JOIN exams e ON e.id = ea.exam_id
                 JOIN user_profiles up ON up.id = ea.student_id
                 WHERE ea.assigned_by = :teacher_id
+                  AND up.school_id IS NULL
                 ORDER BY ea.created_at DESC
                 LIMIT :limit
             """),
@@ -267,6 +309,7 @@ class TeacherRepository:
                 WHERE au.email = :email
                   AND up.role  = 'student'
                   AND up.is_active = true
+                  AND up.school_id IS NULL
             """),
             {"email": email.lower().strip()},
         )).mappings().one_or_none()

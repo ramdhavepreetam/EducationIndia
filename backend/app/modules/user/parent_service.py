@@ -32,6 +32,12 @@ class ParentService:
     def _build_attempt_summary(self, row) -> ChildAttemptSummarySchema:
         return ChildAttemptSummarySchema(**dict(row))
 
+    async def get_children(
+        self, db: AsyncSession, parent_id: UUID
+    ) -> list[ChildProfileSchema]:
+        children = await self.child_repo.get_children(parent_id, db)
+        return [ChildProfileSchema.model_validate(c) for c in children]
+
     async def get_dashboard(
         self, db: AsyncSession, parent_id: UUID
     ) -> ParentDashboardSchema:

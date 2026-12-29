@@ -8,11 +8,22 @@ const optionLabels = ['A', 'B', 'C', 'D']
  *  - Red border + bg for the selected wrong answer
  *  - Neutral for others
  */
-const OptionItem = ({ option, selectedOption, correctOption, language = 'en' }) => {
+const OptionItem = ({
+  option,
+  selectedOption,
+  selectedOptions,
+  correctOption,
+  correctOptions,
+  language = 'en',
+}) => {
   const { t } = useTranslation()
   const label = optionLabels[option.option_no - 1] || option.option_no
-  const isSelected = option.option_no === selectedOption
-  const isCorrect = option.option_no === correctOption
+  const isSelected = Array.isArray(selectedOptions) && selectedOptions.length > 0
+    ? selectedOptions.includes(option.option_no)
+    : option.option_no === selectedOption
+  const isCorrect = Array.isArray(correctOptions) && correctOptions.length > 0
+    ? correctOptions.includes(option.option_no)
+    : option.option_no === correctOption
 
   let borderClass = 'border-gray-200 bg-white'
   let dotClass = 'bg-gray-200 text-gray-600'
@@ -25,7 +36,9 @@ const OptionItem = ({ option, selectedOption, correctOption, language = 'en' }) 
     dotClass = 'bg-red-500 text-white'
   }
 
-  const text = language === 'mr' && option.text_mr ? option.text_mr : option.text_en
+  const text = language === 'mr'
+    ? (option.text_mr || option.text_en)
+    : (option.text_en || option.text_mr)
 
   return (
     <div className={`flex items-start gap-3 px-3 py-2.5 rounded-lg border

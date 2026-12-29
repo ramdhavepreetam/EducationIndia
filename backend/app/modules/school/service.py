@@ -189,6 +189,12 @@ class SchoolService:
         school = await school_repository.get_school_by_slug(db, slug)
         if school is None or school["status"] == "inactive":
             raise Unauthorized(_LOGIN_FAILED)
+        if school["status"] == "pilot":
+            today = datetime.now(IST).date()
+            pilot_start = school.get("pilot_start")
+            pilot_end = school.get("pilot_end")
+            if (pilot_start and today < pilot_start) or (pilot_end and today > pilot_end):
+                raise Unauthorized(_LOGIN_FAILED)
         roll = roll_number.strip().upper()
         student = await school_repository.get_student_for_login(db, school["id"], roll)
         if student is None or not student["is_active"]:

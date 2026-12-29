@@ -42,6 +42,7 @@ def service():
     svc = AnalysisService()
     mock_ctx = MagicMock()
     mock_ctx.is_paid = True
+    mock_ctx.school_access = False
     mock_ctx.free_exam_id = 1
     mock_ctx.free_max_attempts = 3
     mock_ctx.entitled_exam_ids = {EXAM_ID}
@@ -113,6 +114,50 @@ class TestGetAttemptReport:
         ):
             with pytest.raises(Forbidden, match="Not authorized"):
                 await service.get_attempt_report(ATTEMPT_ID, STUDENT_ID, "student", mock_db)
+
+    async def test_free_b2c_student_gets_free_report_schema(self, mock_db):
+        """Free-tier direct B2C students must be gated to ReportFreeSchema."""
+        from app.modules.analysis.schemas import ReportFreeSchema
+
+        svc = AnalysisService()
+        free_ctx = MagicMock()
+        free_ctx.is_paid = False
+        free_ctx.school_access = False
+        free_ctx.entitled_exam_ids = set()
+        attempt = make_attempt(student_id=STUDENT_ID)
+
+        with patch(
+            "app.modules.attempt.repository.attempt_repository.get_attempt_by_id",
+            AsyncMock(return_value=attempt),
+        ), patch(
+            "app.shared.access_control.get_access_context",
+            AsyncMock(return_value=free_ctx),
+        ):
+            report = await svc.get_attempt_report(ATTEMPT_ID, STUDENT_ID, "student", mock_db)
+            assert isinstance(report, ReportFreeSchema)
+            assert report.tier == "free"
+
+    async def test_school_student_gets_full_report_schema(self, mock_db):
+        """School students with active/pilot school_access get full ReportSchema."""
+        from app.modules.analysis.schemas import ReportSchema
+
+        svc = AnalysisService()
+        school_ctx = MagicMock()
+        school_ctx.is_paid = True
+        school_ctx.school_access = True
+        school_ctx.entitled_exam_ids = set()
+        attempt = make_attempt(student_id=STUDENT_ID)
+
+        with patch(
+            "app.modules.attempt.repository.attempt_repository.get_attempt_by_id",
+            AsyncMock(return_value=attempt),
+        ), patch(
+            "app.shared.access_control.get_access_context",
+            AsyncMock(return_value=school_ctx),
+        ):
+            report = await svc.get_attempt_report(ATTEMPT_ID, STUDENT_ID, "student", mock_db)
+            assert isinstance(report, ReportSchema)
+            assert report.tier == "paid"
 
     async def test_admin_bypasses_ownership_check(self, service, mock_db):
         """exam_admin or super_admin can view any student's report."""

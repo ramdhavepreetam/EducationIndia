@@ -12,12 +12,16 @@ Required env vars:
 Install: pip install aioboto3
 """
 
+import re
 import uuid
 
 import aioboto3
 
 from app.config import settings
 from app.modules.media.providers.base import MediaProvider
+
+_ALLOWED_IMAGE_EXTS = frozenset({"jpg", "jpeg", "png", "webp", "gif"})
+_SAFE_FOLDER_RE = re.compile(r"[^A-Za-z0-9_-]+")
 
 
 class R2Provider(MediaProvider):
@@ -42,8 +46,10 @@ class R2Provider(MediaProvider):
         content_type: str = "image/jpeg",
     ) -> tuple[str, str]:
         """Upload to R2. Returns (storage_key, public_url)."""
-        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "jpg"
-        key = f"{folder}/{uuid.uuid4().hex}.{ext}"
+        raw_ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "jpg"
+        ext = raw_ext if raw_ext in _ALLOWED_IMAGE_EXTS else "jpg"
+        safe_folder = _SAFE_FOLDER_RE.sub("_", folder.strip("/")) or "misc"
+        key = f"{safe_folder}/{uuid.uuid4().hex}.{ext}"
 
         async with self._session.client(
             "s3",

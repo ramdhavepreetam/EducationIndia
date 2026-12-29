@@ -124,3 +124,36 @@ class TestPaymentService:
 
             result = await svc.get_status(uuid4(), db)
             assert result.is_active is False
+
+    @pytest.mark.parametrize("status_val", ["cancelled", "expired"])
+    async def test_verify_rejects_replay_on_non_pending_subscription(self, status_val):
+        """Replaying a valid verify payload on cancelled/expired subscription must fail."""
+        svc = PaymentService()
+        parent_id = uuid4()
+        sub_id = uuid4()
+        db = AsyncMock()
+
+        order_id = "order_replay"
+        payment_id = "pay_replay"
+        secret = "test_secret"
+        sig = hmac.new(secret.encode(), f"{order_id}|{payment_id}".encode(), hashlib.sha256).hexdigest()
+
+        request = VerifyPaymentRequest(
+            razorpay_order_id=order_id,
+            razorpay_payment_id=payment_id,
+            razorpay_signature=sig,
+        )
+
+        with patch("app.modules.payment.service.payment_repository") as mock_repo, \
+             patch("app.modules.payment.service.settings") as mock_settings:
+            mock_settings.RAZORPAY_KEY_SECRET = secret
+            mock_repo.get_subscription_by_order_id = AsyncMock(return_value={
+                "id": sub_id, "parent_id": str(parent_id), "status": status_val,
+                "amount_paid_inr": 499,
+            })
+            mock_repo.activate_subscription = AsyncMock()
+
+            with pytest.raises(BadRequest, match="cannot be activated"):
+                await svc.verify_and_activate(parent_id, request, db)
+
+            mock_repo.activate_subscription.assert_not_called()

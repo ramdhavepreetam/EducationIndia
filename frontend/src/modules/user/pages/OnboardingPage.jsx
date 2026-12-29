@@ -76,7 +76,15 @@ export default function OnboardingPage() {
 
       const result = await completeOnboarding(payload)
       if (result.success) {
-        navigate('/parent', { replace: true })
+        const role = user?.role
+        const dest = ['exam_admin', 'super_admin'].includes(role)
+          ? '/admin'
+          : role === 'parent'
+            ? '/parent'
+            : role === 'teacher'
+              ? '/teacher'
+              : '/dashboard'
+        navigate(dest, { replace: true })
       } else {
         setError(result.error || t('errors.generic'))
       }

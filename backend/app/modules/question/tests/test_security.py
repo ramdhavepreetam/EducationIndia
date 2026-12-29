@@ -199,8 +199,10 @@ class TestReviewBlockedForOngoingAttempt:
         repo.get_attempt_status.return_value = {
             "status": "submitted",
             "student_id": str(self.STUDENT_ID),
+            "exam_id": 1,
         }
         mock_review = MagicMock(spec=QuestionReviewSchema)
+        mock_review.exam_id = 1
         repo.fetch_by_id_for_review.return_value = mock_review
 
         result = await svc.get_question_for_review(
@@ -210,6 +212,26 @@ class TestReviewBlockedForOngoingAttempt:
             student_id=self.STUDENT_ID,
         )
         assert result == mock_review
+
+    async def test_review_blocked_for_question_from_different_exam(self, service_with_mocks, mock_db):
+        """IDOR guard: a submitted attempt for exam 1 cannot review a question from exam 2."""
+        svc, repo, _ = service_with_mocks
+        repo.get_attempt_status.return_value = {
+            "status": "submitted",
+            "student_id": str(self.STUDENT_ID),
+            "exam_id": 1,
+        }
+        mock_review = MagicMock(spec=QuestionReviewSchema)
+        mock_review.exam_id = 2
+        repo.fetch_by_id_for_review.return_value = mock_review
+
+        with pytest.raises(Forbidden, match="does not belong"):
+            await svc.get_question_for_review(
+                mock_db,
+                question_id=999,
+                attempt_id=self.ATTEMPT_ID,
+                student_id=self.STUDENT_ID,
+            )
 
 
 # ── Security Test 3: Attempt ownership ───────────────────────────────────────

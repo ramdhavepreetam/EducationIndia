@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.service import catalog_service
-from app.shared.exceptions import Forbidden, NotFound
+from app.shared.exceptions import Conflict, Forbidden, NotFound
 
 from .repository import teacher_repository
 from .schemas import (
@@ -94,9 +94,22 @@ class TeacherService:
         # for future use; the attempt module will block start if not yet active)
         await catalog_service.get_exam(db, data.exam_id)
 
-        # Validate student exists
-        # We do this by trying to fetch a student matching any of the teacher's
-        # existing assignments, OR fall back to a direct lookup.
+        # Verify target is an active B2C student (never a school student or non-student)
+        student = await teacher_repository.get_b2c_student(db, data.student_id)
+        if not student:
+            raise NotFound("Active student account not found")
+
+        # Prevent hijacking another teacher's or school's assignment row
+        existing = await teacher_repository.get_assignment_owner(
+            db, data.student_id, data.exam_id
+        )
+        if existing:
+            if existing.get("school_id") is not None:
+                raise Forbidden("Cannot modify a school-managed assignment")
+            owner = existing.get("assigned_by")
+            if owner is not None and str(owner) != str(teacher_id):
+                raise Conflict("This exam is already assigned to this student by another teacher")
+
         result = await teacher_repository.upsert_assignment(
             db, teacher_id, data.student_id, data.exam_id, data.max_attempts
         )

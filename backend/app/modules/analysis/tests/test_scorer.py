@@ -158,10 +158,12 @@ def test_cancelled_question_is_excluded_from_score_denominator():
     correct = _make_response(2, 2, marks=2, q_no=1)
     cancelled = _make_response(None, None, marks=2, q_no=2)
     cancelled.is_cancelled = True
+    cancelled.time_taken_seconds = 180
 
     total = calculate_total_score([correct, cancelled])
     sections = calculate_section_scores([correct, cancelled])
     topics = calculate_topic_scores([correct, cancelled])
+    time = calculate_time_analysis([correct, cancelled])
 
     assert total["total_score"] == 2
     assert total["total_correct"] == 1
@@ -171,6 +173,9 @@ def test_cancelled_question_is_excluded_from_score_denominator():
     assert sections[0]["total_questions"] == 1
     assert sections[0]["total_marks"] == 2
     assert topics[0]["total"] == 1
+    assert time["skipped_count"] == 0
+    assert time["avg_per_question"] == 60.0
+    assert time["total_time_seconds"] == 60
 
 
 def test_multi_select_answer_counts_as_correct_not_skipped():

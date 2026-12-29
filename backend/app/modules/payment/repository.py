@@ -128,11 +128,10 @@ class PaymentRepository:
         razorpay_payment_id: str, expires_at: datetime,
     ) -> dict | None:
         """
-        Conditional UPDATE — only activates if status is not already 'active'.
-        Returns None if the row was already active (idempotent, not an error).
-        This prevents the double-activation race condition: concurrent verify
-        calls both see 'pending', but only one UPDATE wins because of the
-        WHERE status != 'active' guard.
+        Conditional UPDATE — only activates if status is still 'pending'.
+        Returns None if the row was already active/cancelled/expired.
+        This prevents both the double-activation race condition AND replay
+        reactivation of expired/cancelled subscriptions.
         """
         result = await db.execute(
             text("""
@@ -142,7 +141,7 @@ class PaymentRepository:
                     expires_at = :expires_at,
                     razorpay_payment_id = :rpay_id,
                     updated_at = now()
-                WHERE id = :sid AND status != 'active'
+                WHERE id = :sid AND status = 'pending'
                 RETURNING *
             """),
             {
@@ -223,6 +222,28 @@ class PaymentRepository:
                 WHERE razorpay_payment_id = :rpay_id
             """),
             {"status": status, "reason": failure_reason, "rpay_id": razorpay_payment_id},
+        )
+
+    async def cancel_subscription_by_payment_id(
+        self, db: AsyncSession, razorpay_payment_id: str
+    ) -> None:
+        """Revoke any active subscription tied to a refunded Razorpay payment."""
+        await db.execute(
+            text("""
+                UPDATE subscriptions
+                SET status = 'cancelled',
+                    updated_at = now()
+                WHERE status = 'active'
+                  AND (
+                    razorpay_payment_id = :rpay_id
+                    OR id IN (
+                        SELECT subscription_id FROM payments
+                        WHERE razorpay_payment_id = :rpay_id
+                          AND subscription_id IS NOT NULL
+                    )
+                  )
+            """),
+            {"rpay_id": razorpay_payment_id},
         )
 
     async def get_payment_history(

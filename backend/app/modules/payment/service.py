@@ -119,6 +119,11 @@ class PaymentService:
             # Idempotent — already activated (e.g. webhook beat the verify call)
             return await self.get_status(parent_id, db)
 
+        if sub["status"] != "pending":
+            raise BadRequest(
+                f"Subscription cannot be activated in status '{sub['status']}'"
+            )
+
         # 3. Calculate expiry
         duration_months = int(sub.get("duration_months") or 5)
         expires_at = datetime.now(timezone.utc) + relativedelta(months=duration_months)

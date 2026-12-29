@@ -9,6 +9,8 @@ export default function QuestionCard({
     onAnswer,
     onMarkReview,
     onNavigate,
+    prevQuestionNo,
+    nextQuestionNo,
     isFirst,
     isLast,
     language
@@ -31,15 +33,23 @@ export default function QuestionCard({
     const imgAltEn = question.question_image_alt_en
     const imgAltMr = question.question_image_alt_mr
 
-    const selectedOptions = response?.selectedOptions || []
+    const selectedOptions = response?.selectedOptions?.length
+        ? response.selectedOptions
+        : (response?.selectedOption ? [response.selectedOption] : [])
     const isMarkedReview = response?.isMarkedReview || false
+    const isCancelled = Boolean(question.is_cancelled)
 
     const handleOptionSelect = (optNumber) => {
+        if (isCancelled) return
         onAnswer(question.question_no, question.id, optNumber)
     }
 
+    const handlePrev = () => {
+        if (!isFirst) onNavigate(prevQuestionNo ?? question.question_no - 1)
+    }
+
     const handleSaveAndNext = () => {
-        if (!isLast) onNavigate(question.question_no + 1)
+        if (!isLast) onNavigate(nextQuestionNo ?? question.question_no + 1)
     }
 
     const questionContent = (
@@ -103,6 +113,14 @@ export default function QuestionCard({
                     )}
                 </div>
 
+                {/* Cancelled question banner */}
+                {isCancelled && (
+                    <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800" role="status">
+                        <strong>{t('exam.cancelledQuestion', 'Cancelled Question')}:</strong>{' '}
+                        {question.cancelled_reason || t('exam.cancelledQuestionDesc', 'This question has been cancelled and is excluded from scoring.')}
+                    </div>
+                )}
+
                 {/* Options */}
                 <div className="space-y-3">
                     {question.options?.slice().sort((a, b) => a.option_no - b.option_no).map((opt) => (
@@ -111,6 +129,7 @@ export default function QuestionCard({
                             option={opt}
                             language={isMarathiOnly ? 'mr' : language}
                             isSelected={selectedOptions.includes(opt.option_no)}
+                            disabled={isCancelled}
                             onClick={() => handleOptionSelect(opt.option_no)}
                         />
                     ))}
@@ -118,9 +137,9 @@ export default function QuestionCard({
             </div>
 
             {/* Navigation Footer */}
-            <div className="p-4 bg-surface-50 border-t border-surface-200 flex items-center justify-between shrink-0 gap-4">
+            <div className="p-3 sm:p-4 bg-surface-50 border-t border-surface-200 flex items-center justify-between shrink-0 gap-4">
                 <button
-                    onClick={() => onNavigate(question.question_no - 1)}
+                    onClick={handlePrev}
                     disabled={isFirst}
                     className="px-4 md:px-5 py-2.5 rounded-lg text-sm font-medium text-surface-700 bg-white border border-surface-300 hover:bg-surface-50 hover:text-surface-900 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 whitespace-nowrap min-w-[100px]"
                 >
@@ -144,14 +163,15 @@ export default function QuestionCard({
         </div>
     )
 
-    // Layout wrapping (split if context exists)
+    // Layout wrapping (split if context exists) — flex-1 min-h-0 prevents
+    // mobile viewports from pushing the Previous / Save & Next footer off-screen.
     if (hasContext) {
         return (
-            <div className="flex flex-col lg:flex-row gap-6 h-full max-h-full w-full">
-                <div className="w-full lg:w-2/5 flex flex-col h-[40vh] lg:h-full shrink-0">
+            <div className="flex flex-col lg:flex-row gap-3 lg:gap-6 h-full min-h-0 w-full">
+                <div className="w-full lg:w-2/5 flex flex-col max-h-[34%] lg:max-h-full lg:h-full shrink-0 min-h-0 overflow-hidden">
                     <ContextPanel context={question.context} language={language} />
                 </div>
-                <div className="w-full lg:w-3/5 flex flex-col h-[60vh] lg:h-full">
+                <div className="w-full lg:w-3/5 flex flex-col flex-1 min-h-0 overflow-hidden">
                     {questionContent}
                 </div>
             </div>
@@ -159,7 +179,7 @@ export default function QuestionCard({
     }
 
     return (
-        <div className="h-full flex flex-col max-w-4xl mx-auto w-full">
+        <div className="h-full min-h-0 flex flex-col max-w-4xl mx-auto w-full">
             {questionContent}
         </div>
     )
