@@ -61,3 +61,4 @@ the reversal is safe. Do not add new standalone SQL files outside Alembic.
 - `0009_security_advisor`
 - `0010_multi_tenancy` — schools, members, batches, school students, nullable `school_id` (ADR-015)
 - `0011_multi_tenancy_rls` — school RLS helpers + policies (ADR-015)
+- `0012_security_hardening` — revoke PostgREST DML on private tables, restore `sync_correct_option()` `search_path`, repair `options.is_correct`

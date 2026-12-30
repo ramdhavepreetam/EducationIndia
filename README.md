@@ -5,8 +5,18 @@ ScholarPath is a multilingual exam-preparation web application for Maharashtra M
 Production URLs:
 
 - Frontend: https://scholarpath-app.web.app
-- Backend: https://scholarpath-backend-470258820905.us-central1.run.app
+- Backend: https://scholarpath-backend-aceranzi2a-uc.a.run.app
 - Backend alternate Cloud Run URL may be shown by `gcloud run services describe`.
+
+## Documentation
+
+| Document | Audience | Contents |
+| --- | --- | --- |
+| [docs/PRODUCT_GUIDE.md](docs/PRODUCT_GUIDE.md) | **Everyone** (parents, students, schools, admins, evaluators) | Product overview, MSCE exam format, B2C vs School portals, role permissions, step-by-step user guides, access rules, troubleshooting & FAQ |
+| [docs/OPERATIONS_AND_DEPLOYMENT.md](docs/OPERATIONS_AND_DEPLOYMENT.md) | Engineers & operators | Architecture, env vars, local setup, testing, Alembic migrations, Cloud Run + Firebase deploy runbook, school onboarding, security summary |
+| [docs/MULTI_TENANCY.md](docs/MULTI_TENANCY.md) | School operators & engineers | School portal tenant resolution, `create_school.py`, Cloudflare wildcard subdomains, RLS isolation tests |
+| [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md) | Backend engineers | Alembic migration workflow and full `0001`–`0012` revision ledger |
+| [docs/adr/](docs/adr/) | Architects & engineers | Architecture Decision Records (`ADR-001` through `ADR-015`) |
 
 ## Current Status
 
