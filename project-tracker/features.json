@@ -69,7 +69,7 @@
         "ADR-008",
         "docs/DATABASE_MIGRATIONS.md"
       ],
-      "notes": "Production at 0011_multi_tenancy_rls."
+      "notes": "Production at 0012_security_hardening."
     },
     {
       "id": "security-hardening",
@@ -79,7 +79,8 @@
       "paths": [
         "database/migration_security_advisor_20260430.sql",
         "database/migration_security_advisor_20260826.sql",
-        "database/migration_production_hardening.sql"
+        "database/migration_production_hardening.sql",
+        "database/migration_security_hardening_20261229.sql"
       ],
       "refs": [
         "ADR-012"
@@ -93,7 +94,7 @@
       "paths": [
         "backend/Dockerfile"
       ],
-      "notes": "Live revision scholarpath-backend-00026-jfc (2026-12-12)."
+      "notes": "Live revision scholarpath-backend-00028-wbw (2026-12-29)."
     },
     {
       "id": "deploy-frontend",

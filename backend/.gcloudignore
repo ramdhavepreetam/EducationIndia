@@ -1,0 +1,13 @@
+# Ignore local venv and non-runtime files when uploading source to Cloud Run
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.benchmarks/
+tests/
+data/
+scripts/
+*.md
+.env*
+uploads/
