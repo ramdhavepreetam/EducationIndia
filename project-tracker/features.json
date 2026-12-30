@@ -94,7 +94,7 @@
       "paths": [
         "backend/Dockerfile"
       ],
-      "notes": "Live revision scholarpath-backend-00028-wbw (2026-12-29)."
+      "notes": "Live revision scholarpath-backend-00029-ctb (2026-12-29)."
     },
     {
       "id": "deploy-frontend",

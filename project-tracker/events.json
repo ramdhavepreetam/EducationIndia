@@ -3,6 +3,17 @@
   "events": [
     {
       "date": "2026-12-29",
+      "type": "deploy",
+      "title": "Phase 3 live: backend 00029-ctb (DB+JWKS /health, security headers, logging) + frontend (157 EN/MR keys, Devanagari font, 62% smaller entry bundle, lazy Razorpay/PDF) + green GitHub Actions CI",
+      "features": [
+        "deploy-backend",
+        "deploy-frontend",
+        "automated-testing",
+        "security-hardening"
+      ]
+    },
+    {
+      "date": "2026-12-29",
       "type": "milestone",
       "title": "Automated testing & CI added: Playwright E2E (Desktop + Mobile), +17 Vitest unit tests, Option A e2e_seed.py, and 3 GitHub Actions workflows (CI, nightly E2E, 6h keepalive)",
       "features": [
