@@ -44,6 +44,9 @@ Payment:   Razorpay (orders, subscriptions, webhooks)
 ├── analysis/     → Scoring engine, topic performance, recommendations, wrong answers
 ├── media/        → File upload, image serving (provider pattern)
 ├── payment/      → Razorpay orders, subscriptions, webhooks, access control
+├── teacher/      → Independent-teacher assignments (pre-tenancy)
+├── school/       → Multi-tenancy (ADR-015): tenant resolution, school-scoped auth,
+│                   CSV student import, roll+PIN login, batches, weekly summary
 └── admin/        → Orchestrator only, zero business logic
 
 /frontend/src/modules/
@@ -103,6 +106,14 @@ payment   → Owns: subscription_plans, subscriptions, payments, app_settings
             Consumes: Auth, User
             RULE: Razorpay webhook handler validates signature before processing.
                   Access control checks are called by attempt module's start_exam.
+
+school    → Owns: schools, school_members, school_batches, school_students
+            Exposes: dependencies.require_school_context/require_school_staff/
+                     require_school_admin, get_tenant_db, tenant_guard
+            Consumes: Auth (verify_token); reads user_profiles/attempts via text()
+            RULE: School reads use get_tenant_db (RLS as caller) AND filter by
+                  school_id. Tenant header never authorizes — DB membership does.
+                  school_id on attempts/assignments is set by trigger, never by app.
 
 admin     → Owns: NO tables
             Exposes: /api/admin/* routes
@@ -663,8 +674,27 @@ Language:
 | ADR-012 | Question Answer Security | Accepted |
 | ADR-013 | Child Profile Model | Accepted |
 | ADR-014 | Payment & Access Control | Accepted |
+| ADR-015 | Multi-tenancy via school_id + RLS + subdomain branding | Accepted |
 
 All ADRs located at: /docs/adr/
+
+---
+
+## Project Tracker — keep it current (REQUIRED)
+
+`project-tracker/` is the owner's view of progress (see its README). After ANY
+change to this project, before reporting back:
+
+1. `project-tracker/features.json`: update the status/notes of every feature
+   touched; add new features (with `paths`) when work starts on them.
+2. `project-tracker/events.json`: add an entry for anything git can't see:
+   deploys, production migrations, incidents, decisions, prod data changes.
+3. Run `python3 project-tracker/build.py` (fails on bad data / missing paths).
+4. Republish the claude.ai dashboard Artifact from `project-tracker/artifact.html`
+   (same URL; it is recorded in the project memory).
+
+Commits are picked up from git automatically. Never mark a feature `done`
+unless it is merged AND deployed/verified.
 
 ---
 
@@ -886,7 +916,7 @@ modules/user/      ✅ COMPLETE (core + parent sub-feature + profile management)
                          get_child_stats, get_child_topic_performance
                          Singleton: parent_repository = ParentRepository()
                          Cross-module queries (attempts, exams) via text() only — no
-                         model imports across module boundaries (AGENTS.md rule)
+                         model imports across module boundaries (CLAUDE.md rule)
   parent_service.py    → get_dashboard, get_children, get_child_detail,
                          get_child_attempts_paged, get_child_topics,
                          link_child, update_nickname, unlink_child,
