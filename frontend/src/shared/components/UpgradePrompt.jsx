@@ -66,7 +66,7 @@ export const UpgradePrompt = ({ reason = 'upgrade_required_exam', onUpgrade }) =
                 className="px-8 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold rounded-xl shadow-md hover:shadow-lg transition-all transform hover:scale-105"
             >
                 {priceInr
-                    ? t('upgrade.cta', `Unlock Full Access — ₹${priceInr}`)
+                    ? t('upgrade.cta', `Unlock Full Access — ₹${priceInr}`, { price: priceInr })
                     : t('upgrade.ctaGeneric', 'Unlock Full Access')}
             </button>
         </div>

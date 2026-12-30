@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 
 import { useAnalysisStore } from '../store/analysisStore';
 import { useAuthStore } from '@/modules/auth';
@@ -39,6 +37,11 @@ export const ResultPage = () => {
 
         setIsGeneratingPDF(true);
         try {
+            // Dynamically load ~690 KB of PDF libraries only when user clicks Download PDF
+            const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+                import('html2canvas'),
+                import('jspdf'),
+            ]);
             // Small timeout to ensure DOM is ready and styled
             await new Promise(r => setTimeout(r, 100));
 

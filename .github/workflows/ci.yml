@@ -54,6 +54,10 @@ jobs:
         run: npm ci
 
       - name: Run frontend unit & component tests
+        env:
+          VITE_API_URL: ${{ secrets.VITE_API_URL || 'https://api.example.invalid' }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://example.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'ci-dummy-supabase-anon-key' }}
         run: npm test -- --run
 
       - name: Build production bundle

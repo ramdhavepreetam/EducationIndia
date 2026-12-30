@@ -56,8 +56,10 @@ export default defineConfig({
     setupFiles: './src/test/setup.js',
     include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
     exclude: ['node_modules', 'dist', 'e2e/**'],
-  },
-  esbuild: {
-    drop: ['console', 'debugger'],
+    env: {
+      VITE_API_URL: 'http://localhost:8000',
+      VITE_SUPABASE_URL: 'https://test.supabase.co',
+      VITE_SUPABASE_ANON_KEY: 'test-anon-key',
+    },
   },
 })

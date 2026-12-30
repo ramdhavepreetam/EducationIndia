@@ -1,7 +1,12 @@
-import os
+import logging
+import re
 
 from fastapi import HTTPException, Request, status
 from fastapi.responses import JSONResponse
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 # ── Base ──────────────────────────────────────────────────────────────────────
@@ -58,47 +63,57 @@ async def scholarpath_exception_handler(
     return JSONResponse(
         status_code=exc.status_code,
         content={"error": exc.detail, "status_code": exc.status_code},
+        headers=exc.headers or None,
     )
+
+
+def _is_allowed_origin(origin: str) -> bool:
+    if not origin:
+        return False
+    allowed = {settings.FRONTEND_URL.rstrip("/")}
+    if settings.DEBUG:
+        allowed.update({
+            "http://localhost:5173",
+            "http://localhost:5174",
+            "http://localhost:3000",
+        })
+    if origin.rstrip("/") in allowed:
+        return True
+    root = (settings.TENANT_ROOT_DOMAIN or "").strip(".").lower()
+    if root:
+        pattern = r"^https://([a-z0-9-]+\.)?" + re.escape(root) + r"$"
+        return bool(re.match(pattern, origin.lower()))
+    return False
 
 
 def _cors_headers(request: Request) -> dict:
     """
-    Return CORS headers for error responses.
-
-    FastAPI's CORSMiddleware only runs for successful responses in the
-    middleware stack — unhandled exceptions bypass it, so error responses
-    would lack Access-Control-Allow-Origin, causing browsers to report
-    a confusing "Network Error" instead of the real HTTP status.
-
-    We reflect the request Origin only if it matches a known allowed origin
-    (same logic as CORSMiddleware), or fall back to the configured FRONTEND_URL.
+    Return CORS headers for unhandled 500 responses (which bypass CORSMiddleware).
+    Reflects the request Origin only if it is explicitly allowed — never pairs
+    Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true.
     """
     origin = request.headers.get("origin", "")
-
-    # Build the allowed-origins list the same way main.py does.
-    frontend_url = os.environ.get("FRONTEND_URL", "")
-    allowed = {
-        "http://localhost:5173",
-        "http://localhost:5174",
-        "http://localhost:3000",
-        frontend_url,
-    }
-
-    allowed_origin = origin if origin in allowed else (frontend_url or "*")
-
-    return {
-        "Access-Control-Allow-Origin": allowed_origin,
-        "Access-Control-Allow-Credentials": "true",
-    }
+    if _is_allowed_origin(origin):
+        return {
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Credentials": "true",
+            "Vary": "Origin",
+        }
+    return {}
 
 
 async def generic_exception_handler(
     request: Request, exc: Exception
 ) -> JSONResponse:
-    import traceback
-    traceback.print_exc()   # logs the real cause to Cloud Run / Render stdout
+    request_id = getattr(request.state, "request_id", "-")
+    logger.exception(
+        "Unhandled exception on %s %s [request_id=%s]",
+        request.method,
+        request.url.path,
+        request_id,
+    )
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"error": "Internal server error", "status_code": 500},
+        content={"error": "Internal server error", "status_code": 500, "request_id": request_id},
         headers=_cors_headers(request),
     )

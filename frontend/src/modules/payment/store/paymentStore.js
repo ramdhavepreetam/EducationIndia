@@ -2,6 +2,38 @@ import { create } from 'zustand'
 import { paymentApi } from '../api/paymentApi'
 import { useAuthStore } from '@/modules/auth/store/authStore'
 
+let _razorpayLoadPromise = null
+
+/**
+ * Lazy-load Razorpay checkout.js on demand instead of render-blocking every
+ * page via <head> (saves bandwidth & startup latency for students & schools).
+ */
+function loadRazorpaySdk() {
+    if (typeof window !== 'undefined' && window.Razorpay) {
+        return Promise.resolve(window.Razorpay)
+    }
+    if (_razorpayLoadPromise) return _razorpayLoadPromise
+
+    _razorpayLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+        script.async = true
+        script.onload = () => {
+            if (window.Razorpay) resolve(window.Razorpay)
+            else {
+                _razorpayLoadPromise = null
+                reject(new Error('Razorpay SDK loaded but window.Razorpay is unavailable'))
+            }
+        }
+        script.onerror = () => {
+            _razorpayLoadPromise = null
+            reject(new Error('Razorpay SDK failed to load. Please check your internet connection.'))
+        }
+        document.body.appendChild(script)
+    })
+    return _razorpayLoadPromise
+}
+
 /**
  * Global store for Payment module (ADR-014).
  * Handles fetching plans, checking user subscription status,
@@ -137,11 +169,8 @@ export const usePaymentStore = create((set, get) => ({
                 },
             }
 
-            if (!window.Razorpay) {
-                throw new Error('Razorpay SDK failed to load. Are you offline?')
-            }
-
-            const rzp = new window.Razorpay(options)
+            const RazorpayCtor = await loadRazorpaySdk()
+            const rzp = new RazorpayCtor(options)
             rzp.on('payment.failed', function (response) {
                 try { rzp.close() } catch { /* ignore */ }
                 set({

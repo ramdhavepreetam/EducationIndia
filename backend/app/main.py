@@ -1,16 +1,21 @@
+import logging
 import os
 import re
+import time
+import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy import text
 
 from app.config import settings
-from app.database import engine
-from app.modules.auth.dependencies import refresh_jwks_keys, set_jwks_keys
+from app.database import AsyncSessionLocal, engine
+from app.modules.auth.dependencies import has_jwks_keys, refresh_jwks_keys, set_jwks_keys
 from app.modules.school.dependencies import tenant_guard
 from app.shared.exceptions import (
     ScholarPathException,
@@ -18,6 +23,12 @@ from app.shared.exceptions import (
     scholarpath_exception_handler,
 )
 from app.shared.rate_limit import limiter
+
+logging.basicConfig(
+    level=logging.DEBUG if settings.DEBUG else logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger("scholarpath")
 
 # ── Lifespan ──────────────────────────────────────────────────────────────────
 
@@ -27,9 +38,9 @@ async def lifespan(app: FastAPI):
     # If startup fetch fails transiently, verify_token also refreshes lazily.
     keys = await refresh_jwks_keys(force=True)
     if keys:
-        print(f"[startup] Loaded {len(keys)} Supabase JWKS key(s)")
+        logger.info("Loaded %d Supabase JWKS key(s)", len(keys))
     else:
-        print("[startup] WARNING: Could not fetch JWKS at startup — will retry lazily on ES256 request")
+        logger.warning("Could not fetch JWKS at startup — will retry lazily on ES256 request")
 
     yield
 
@@ -83,6 +94,34 @@ app.add_middleware(
 )
 
 
+# ── Request ID, latency logging & security headers middleware ─────────────────
+
+@app.middleware("http")
+async def security_and_logging_middleware(request: Request, call_next):
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    request.state.request_id = request_id
+    start = time.monotonic()
+
+    response = await call_next(request)
+
+    duration_ms = round((time.monotonic() - start) * 1000, 1)
+    response.headers["X-Request-ID"] = request_id
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+
+    if not request.url.path.startswith("/static"):
+        logger.info(
+            "method=%s path=%s status=%d duration_ms=%.1f request_id=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            duration_ms,
+            request_id,
+        )
+    return response
+
+
 # ── Exception handlers ────────────────────────────────────────────────────────
 
 app.add_exception_handler(ScholarPathException, scholarpath_exception_handler)
@@ -93,7 +132,24 @@ app.add_exception_handler(Exception, generic_exception_handler)
 
 @app.get("/health", tags=["health"])
 async def health():
-    return {"status": "ok", "version": settings.APP_VERSION}
+    db_ok = False
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception as exc:
+        logger.error("Health check DB ping failed: %s", exc)
+
+    jwks_loaded = has_jwks_keys()
+    payload = {
+        "status": "ok" if db_ok else "degraded",
+        "version": settings.APP_VERSION,
+        "db": "ok" if db_ok else "error",
+        "jwks_loaded": jwks_loaded,
+    }
+    if not db_ok:
+        return JSONResponse(status_code=503, content=payload)
+    return payload
 
 
 # ── Module routers ───────────────────────────────────────────────────────────

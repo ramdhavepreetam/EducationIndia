@@ -64,6 +64,11 @@ def set_jwks_keys(keys: list[dict]) -> None:
         _jwks_last_refresh = time.monotonic()
 
 
+def has_jwks_keys() -> bool:
+    """Return True if at least one Supabase JWKS signing key is cached."""
+    return len(_jwks_keys) > 0
+
+
 async def refresh_jwks_keys(force: bool = False) -> list[dict]:
     """Fetch Supabase JWKS public keys with cooldown protection against DoS."""
     global _jwks_last_refresh

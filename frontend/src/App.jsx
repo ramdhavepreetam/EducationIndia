@@ -13,7 +13,6 @@ import { OnboardingGuard } from '@/modules/user'
 import AuthLayout from '@/shared/layouts/AuthLayout'
 import AppLayout from '@/shared/layouts/AppLayout'
 import ErrorBoundary from '@/shared/components/ErrorBoundary'
-import LandingPage from '@/pages/LandingPage'
 import { AdminRoute } from '@/modules/admin/components/AdminRoute'
 import { TeacherRoute } from '@/modules/teacher/components/TeacherRoute'
 import { SchoolGate, SchoolStaffRoute, useTenantStore } from '@/modules/school'
@@ -33,6 +32,7 @@ const lazyNamed = (loader, exportName) => lazy(() =>
     loader().then((module) => ({ default: module[exportName] }))
 )
 
+const LandingPage = lazy(() => import('@/pages/LandingPage'))
 const OnboardingPage = lazy(() => import('@/modules/user/pages/OnboardingPage'))
 const ProfilePage = lazy(() => import('@/modules/user/pages/ProfilePage'))
 
@@ -279,11 +279,11 @@ function LandingOrRedirect() {
     // School portals have no marketing page — go straight to the school login.
     if (isSchoolPortal && !isLoading && !isAuthenticated) return <Navigate to="/login" replace />
     // Auth still initializing → show landing page (not a blank spinner)
-    if (isLoading) return isSchoolPortal ? null : <LandingPage />
+    if (isLoading) return isSchoolPortal ? null : routeChunk(<LandingPage />)
     // Logged-in → go to their role home
     if (isAuthenticated) return <Navigate to={getRoleHome(user)} replace />
     // Not logged in → show the marketing landing page
-    return <LandingPage />
+    return routeChunk(<LandingPage />)
 }
 
 /**

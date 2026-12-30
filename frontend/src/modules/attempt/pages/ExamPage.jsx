@@ -273,25 +273,25 @@ export function ExamPage() {
                         {saveStatus === 'saving' && (
                             <span className="flex items-center gap-1.5 text-surface-500">
                                 <span className="w-3 h-3 border-2 border-surface-300 border-t-brand-500 rounded-full animate-spin" />
-                                <span className="hidden md:inline">Saving...</span>
+                                <span className="hidden md:inline">{t('exam.saving', 'Saving...')}</span>
                             </span>
                         )}
                         {saveStatus === 'pending' && (
                             <span className="flex items-center gap-1 text-amber-600">
                                 <span className="w-2 h-2 rounded-full bg-amber-500" />
-                                <span className="hidden md:inline">Unsaved...</span>
+                                <span className="hidden md:inline">{t('exam.unsaved', 'Unsaved...')}</span>
                             </span>
                         )}
                         {saveStatus === 'error' && (
                             <span className="flex items-center gap-1 text-red-600">
                                 <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                                <span className="hidden md:inline">Retrying save...</span>
+                                <span className="hidden md:inline">{t('exam.retryingSave', 'Retrying save...')}</span>
                             </span>
                         )}
                         {saveStatus === 'saved' && (
                             <span className="hidden md:flex items-center gap-1 text-surface-500">
                                 <svg className="w-4 h-4 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
-                                Saved
+                                {t('exam.saved', 'Saved')}
                             </span>
                         )}
                     </div>
@@ -351,7 +351,9 @@ export function ExamPage() {
                             language={language}
                         />
                     ) : (
-                        <div className="m-auto text-surface-500">Select a question from the palette</div>
+                        <div className="m-auto text-surface-500">
+                            {t('exam.selectQuestionFromPalette', 'Select a question from the palette')}
+                        </div>
                     )}
                 </main>
 
@@ -374,7 +376,7 @@ export function ExamPage() {
                 {isSidebarOpen && (
                     <div className="absolute inset-x-0 bottom-0 top-16 bg-white z-10 lg:hidden flex flex-col border-t shadow-[0_-10px_40px_rgba(0,0,0,0.1)] p-4 animate-in slide-in-from-bottom">
                         <div className="flex justify-between items-center mb-4">
-                            <h2 className="font-bold text-surface-900">Question Palette</h2>
+                            <h2 className="font-bold text-surface-900">{t('exam.questionPalette', 'Question Palette')}</h2>
                             <button onClick={() => setIsSidebarOpen(false)} className="p-2 text-surface-500 bg-surface-100 rounded-full">
                                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -403,9 +405,14 @@ export function ExamPage() {
             {showSubmitConfirm && (
                 <div className="fixed inset-0 z-50 bg-surface-900/60 flex items-center justify-center p-4">
                     <div className="bg-white rounded-2xl p-6 md:p-8 max-w-md w-full shadow-xl animate-in zoom-in-95">
-                        <h3 className="text-xl font-bold text-surface-900 mb-2">Submit Exam?</h3>
+                        <h3 className="text-xl font-bold text-surface-900 mb-2">
+                            {t('exam.submitConfirmTitle', 'Submit Exam?')}
+                        </h3>
                         <p className="text-surface-600 mb-6 font-medium">
-                            Once submitted, you will not be able to change your answers. Are you sure you are completely finished?
+                            {t(
+                                'exam.submitConfirmBody',
+                                'Once submitted, you will not be able to change your answers. Are you sure you are completely finished?'
+                            )}
                         </p>
 
                         <div className="flex gap-3 justify-end">
@@ -414,7 +421,7 @@ export function ExamPage() {
                                 className="px-5 py-2.5 rounded-xl font-bold text-surface-700 bg-surface-100 hover:bg-surface-200 transition-colors"
                                 disabled={isSubmitting}
                             >
-                                Cancel
+                                {t('common.cancel', 'Cancel')}
                             </button>
                             <button
                                 onClick={handleSubmit}
@@ -424,7 +431,7 @@ export function ExamPage() {
                                 {isSubmitting ? (
                                     <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
                                 ) : (
-                                    "Yes, Submit"
+                                    t('exam.confirmSubmit', 'Yes, Submit')
                                 )}
                             </button>
                         </div>
