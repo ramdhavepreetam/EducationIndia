@@ -109,11 +109,27 @@
     {
       "id": "keepalive",
       "area": "platform",
-      "title": "Keep Supabase awake (UptimeRobot)",
-      "status": "pending",
-      "owner": "you",
-      "priority": 1,
-      "notes": "Free Supabase pauses after ~1 week idle (caused the 2026-12-11 outage). Plan: Google Cloud Scheduler job every 6h → /api/catalog/boards (free tier). Auto mode blocked Claude from enabling the API; run the command from chat."
+      "title": "Keep Supabase awake (GitHub Actions 6h smoke)",
+      "status": "done",
+      "paths": [
+        ".github/workflows/keepalive-smoke.yml"
+      ],
+      "notes": "GitHub Actions scheduled workflow runs every 6h against /health, /api/catalog/boards, /api/schools/by-slug/demo-school, and Firebase Hosting."
+    },
+    {
+      "id": "automated-testing",
+      "area": "platform",
+      "title": "Automated testing (Playwright E2E + CI + RLS)",
+      "status": "done",
+      "paths": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/e2e.yml",
+        "frontend/playwright.config.js",
+        "frontend/e2e",
+        "scripts/e2e_seed.py",
+        "docs/AUTOMATED_TESTING.md"
+      ],
+      "notes": "367 backend pytest + 52 frontend Vitest + 30 Playwright E2E scenarios (Desktop + Mobile Chrome) + Option A e2e_seed.py + GitHub Actions CI/nightly workflows."
     },
     {
       "id": "custom-domain",

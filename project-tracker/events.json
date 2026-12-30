@@ -3,6 +3,15 @@
   "events": [
     {
       "date": "2026-12-29",
+      "type": "milestone",
+      "title": "Automated testing & CI added: Playwright E2E (Desktop + Mobile), +17 Vitest unit tests, Option A e2e_seed.py, and 3 GitHub Actions workflows (CI, nightly E2E, 6h keepalive)",
+      "features": [
+        "automated-testing",
+        "keepalive"
+      ]
+    },
+    {
+      "date": "2026-12-29",
       "type": "deploy",
       "title": "Backend revision 00028-wbw + frontend deployed with Phase 1 security hardening and Phase 2 exam/family reliability fixes",
       "features": [

@@ -14,6 +14,7 @@ Production URLs:
 | --- | --- | --- |
 | [docs/PRODUCT_GUIDE.md](docs/PRODUCT_GUIDE.md) | **Everyone** (parents, students, schools, admins, evaluators) | Product overview, MSCE exam format, B2C vs School portals, role permissions, step-by-step user guides, access rules, troubleshooting & FAQ |
 | [docs/OPERATIONS_AND_DEPLOYMENT.md](docs/OPERATIONS_AND_DEPLOYMENT.md) | Engineers & operators | Architecture, env vars, local setup, testing, Alembic migrations, Cloud Run + Firebase deploy runbook, school onboarding, security summary |
+| [docs/AUTOMATED_TESTING.md](docs/AUTOMATED_TESTING.md) | QA, engineers & operators | 4-layer automated testing guide: pytest, Vitest, Playwright E2E (desktop + mobile), Option A test Supabase setup, `e2e_seed.py`, and GitHub Actions CI secrets |
 | [docs/MULTI_TENANCY.md](docs/MULTI_TENANCY.md) | School operators & engineers | School portal tenant resolution, `create_school.py`, Cloudflare wildcard subdomains, RLS isolation tests |
 | [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md) | Backend engineers | Alembic migration workflow and full `0001`–`0012` revision ledger |
 | [docs/adr/](docs/adr/) | Architects & engineers | Architecture Decision Records (`ADR-001` through `ADR-015`) |

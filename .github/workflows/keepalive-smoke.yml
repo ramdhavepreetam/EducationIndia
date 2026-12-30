@@ -1,0 +1,92 @@
+name: Keepalive & Production Smoke Check
+
+on:
+  schedule:
+    # Every 6 hours — verifies live production availability and keeps Supabase free tier active
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Production Health & Keepalive Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BACKEND_URL: https://scholarpath-backend-aceranzi2a-uc.a.run.app
+      FRONTEND_URL: https://scholarpath-app.web.app
+    steps:
+      - name: Check backend /health endpoint (HTTP 200 + status == ok)
+        run: |
+          set -euo pipefail
+          tmp_body="$(mktemp)"
+          http_code="$(curl -sS --retry 3 --retry-delay 5 --retry-connrefused --max-time 30 \
+            -o "$tmp_body" -w '%{http_code}' \
+            "${BACKEND_URL}/health")"
+          echo "GET /health -> HTTP ${http_code}"
+          cat "$tmp_body"
+          echo ""
+          if [ "$http_code" -ne 200 ]; then
+            echo "ERROR: Expected HTTP 200 from /health, got ${http_code}"
+            exit 1
+          fi
+          python3 - "$tmp_body" <<'PY'
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as fh:
+              data = json.load(fh)
+          assert data.get("status") == "ok", f"Unexpected /health payload: {data!r}"
+          print("Verified /health JSON status == ok")
+          PY
+
+      - name: Check backend /api/catalog/boards (DB keepalive + HTTP 200)
+        run: |
+          set -euo pipefail
+          tmp_body="$(mktemp)"
+          http_code="$(curl -sS --retry 3 --retry-delay 5 --retry-connrefused --max-time 30 \
+            -o "$tmp_body" -w '%{http_code}' \
+            "${BACKEND_URL}/api/catalog/boards")"
+          echo "GET /api/catalog/boards -> HTTP ${http_code}"
+          if [ "$http_code" -ne 200 ]; then
+            cat "$tmp_body"
+            echo "ERROR: Expected HTTP 200 from /api/catalog/boards, got ${http_code}"
+            exit 1
+          fi
+          python3 - "$tmp_body" <<'PY'
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as fh:
+              data = json.load(fh)
+          assert isinstance(data, (list, dict)), f"Unexpected JSON type: {type(data)}"
+          print("Verified /api/catalog/boards returned valid JSON")
+          PY
+
+      - name: Check backend /api/schools/by-slug/demo-school (HTTP 200)
+        run: |
+          set -euo pipefail
+          tmp_body="$(mktemp)"
+          http_code="$(curl -sS --retry 3 --retry-delay 5 --retry-connrefused --max-time 30 \
+            -o "$tmp_body" -w '%{http_code}' \
+            "${BACKEND_URL}/api/schools/by-slug/demo-school")"
+          echo "GET /api/schools/by-slug/demo-school -> HTTP ${http_code}"
+          if [ "$http_code" -ne 200 ]; then
+            cat "$tmp_body"
+            echo "ERROR: Expected HTTP 200 from /api/schools/by-slug/demo-school, got ${http_code}"
+            exit 1
+          fi
+          python3 - "$tmp_body" <<'PY'
+          import json, sys
+          with open(sys.argv[1], "r", encoding="utf-8") as fh:
+              data = json.load(fh)
+          assert data.get("slug") == "demo-school", f"Unexpected school payload: {data!r}"
+          print("Verified /api/schools/by-slug/demo-school returned valid tenant JSON")
+          PY
+
+      - name: Check frontend homepage (HTTP 200)
+        run: |
+          set -euo pipefail
+          http_code="$(curl -sS --retry 3 --retry-delay 5 --retry-connrefused --max-time 30 \
+            -o /dev/null -w '%{http_code}' \
+            "${FRONTEND_URL}")"
+          echo "GET ${FRONTEND_URL} -> HTTP ${http_code}"
+          if [ "$http_code" -ne 200 ]; then
+            echo "ERROR: Expected HTTP 200 from frontend, got ${http_code}"
+            exit 1
+          fi
