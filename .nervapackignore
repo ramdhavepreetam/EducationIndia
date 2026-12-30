@@ -20,3 +20,15 @@ uploads/
 # vendor sample data and the giant baseline migration dump
 backend/scripts/mock2026/*.json
 database/scholarpath_migration.sql
+
+# test reports & generated tracker HTML
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/
+dist.old_61744/
+dist.old_1777181187/
+frontend/dist.old_61744/
+frontend/dist.old_1777181187/
+frontend/dist-codex/
+project-tracker/dashboard.html
+project-tracker/artifact.html
